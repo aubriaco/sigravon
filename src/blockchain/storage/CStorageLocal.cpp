@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <string.h>
 #include <stdexcept>
+#include <algorithm>
 
 namespace blockchain
 {
@@ -44,6 +45,7 @@ namespace blockchain
         {
             if(mMetaData.count("LAST_BLOCK_HASH") != 0)
             {
+                for (auto old : *chain) delete old;
                 chain->clear();
 
                 CBlock* block = new CBlock(0, mMetaData["LAST_BLOCK_HASH"].data());
@@ -56,6 +58,8 @@ namespace blockchain
                 {
                     block = new CBlock(0, cur->getPrevHash());
                     load(block);
+                    if (memcmp(cur->getPrevHash(), block->getHash(), SHA256_DIGEST_LENGTH))
+                        throw std::runtime_error("Invalid stored chain link.");
                     cur->setPrevBlock(block);
                     chain->insert(chain->begin(), block);
                     cur = block;
@@ -113,12 +117,14 @@ namespace blockchain
                 if(r != 1)
                     throw std::runtime_error("Could not read dataSize.");
 
+                if (dataSize > 16 * 1024 * 1024) throw std::runtime_error("Block exceeds size limit.");
                 uint8_t* data = new uint8_t[dataSize];
                 uint8_t* ptr = data;
                 for(uint32_t n = 0; n < dataSize; n += mChunkSize)
                 {
-                    r = fread(ptr, sizeof(uint8_t), mChunkSize, file);
-                    if(r == 0)
+                    auto wanted = std::min(mChunkSize, dataSize - n);
+                    r = fread(ptr, sizeof(uint8_t), wanted, file);
+                    if(r != wanted)
                         throw std::runtime_error("Could not read data chunk.");
                     ptr += r;
                 }

@@ -69,26 +69,22 @@ namespace blockchain
 
         void CServer::stop()
         {
-            if(mRunning)
-            {
-                mRunning = false;
-
-                int stopSocket = socket(AF_INET, SOCK_STREAM, 0);
-                struct sockaddr_in addr;
-                memset((char *)&addr, 0, sizeof(addr));
-                addr.sin_family = AF_INET;
-                addr.sin_port = htons(mListenPort);
-                inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
-                if (connect(stopSocket, (struct sockaddr *)&addr, sizeof(addr)) >= 0)
-                    close(stopSocket);
-            }   
+            mRunning = false;
+            if (mListenerSocket > 0) shutdown(mListenerSocket, SHUT_RDWR);
+            if (mWorkerThread) { pthread_join(mWorkerThread, nullptr); mWorkerThread = 0; }
+            for (auto pkg : mSocketPackages) shutdown(pkg->mSocket, SHUT_RDWR);
+            for (auto pkg : mSocketPackages) {
+                pthread_join(pkg->mThread, nullptr);
+                close(pkg->mSocket); delete pkg;
+            }
+            mSocketPackages.clear();
         }
 
         void CServer::startWorker()
         {
             pthread_attr_t tattr;
             pthread_attr_init(&tattr);
-            pthread_attr_setdetachstate(&tattr, PTHREAD_CREATE_DETACHED);
+            pthread_attr_setdetachstate(&tattr, PTHREAD_CREATE_JOINABLE);
             if (pthread_create(&mWorkerThread, &tattr, &static_worker, this) != 0)
                 throw std::runtime_error("Failed to start worker thread.");
             pthread_attr_destroy(&tattr);
@@ -123,11 +119,12 @@ namespace blockchain
                     startClient(clientSocket);
                 }
             }
-            catch (std::runtime_error e)
+            catch (const std::exception& e)
             {
                 mLog.errorLine(std::string("Error: ") + e.what());
             }
             close(mListenerSocket);
+            mListenerSocket = 0;
             mLog.writeLine("Closed listener.");
             mStopped = true;
         }
@@ -138,7 +135,7 @@ namespace blockchain
             mSocketPackages.push_back(pkg);
             pthread_attr_t tattr;
             pthread_attr_init(&tattr);
-            pthread_attr_setdetachstate(&tattr, PTHREAD_CREATE_DETACHED);
+            pthread_attr_setdetachstate(&tattr, PTHREAD_CREATE_JOINABLE);
             if (pthread_create(&pkg->mThread, &tattr, &static_client, pkg) != 0)
                 throw std::runtime_error("Failed to start client node thread.");
             pthread_attr_destroy(&tattr);
@@ -159,9 +156,9 @@ namespace blockchain
                 timeout.tv_sec = 10;
                 timeout.tv_usec = 0;
                 if (setsockopt(pkg->mSocket, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeval)) < 0)
-                    std::runtime_error("Could not setup socket send timeout.");
+                    throw std::runtime_error("Could not setup socket send timeout.");
                 if (setsockopt(pkg->mSocket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeval)) < 0)
-                    std::runtime_error("Could not setup socket receive timeout.");
+                    throw std::runtime_error("Could not setup socket receive timeout.");
 
                 bool clientApproved = false;
                 bool pingConfirm = false;
@@ -197,7 +194,10 @@ namespace blockchain
                         gotPacket.mMessageType = EMT_ACK;
                         pkg->sendPacket(&gotPacket);
 
-                        addNodeToList(clientHostName, clientPort);
+                        {
+                            std::lock_guard<std::recursive_mutex> guard(PCHAIN->Mutex);
+                            addNodeToList(clientHostName, clientPort);
+                        }
 
                         mLog.writeLine("Acknoledge client.");
                         clientApproved = true;
@@ -223,22 +223,17 @@ namespace blockchain
                     gotPacket.destroyData();
                 }
             }
-            catch (std::runtime_error e)
+            catch (const std::exception& e)
             {
                 mLog.errorLine(std::string("Node Error: ") + e.what());
             }
             shutdown(pkg->mSocket, SHUT_RDWR);
-            close(pkg->mSocket);
-            mLog.writeLine("Closed node.");
-            std::vector<CSocketPackage *>::iterator f = std::find(mSocketPackages.begin(), mSocketPackages.end(), pkg);
-            if (f != mSocketPackages.end())
-                mSocketPackages.erase(f);
-            delete pkg;
-            mLog.writeLine("There are currently " + std::to_string(mSocketPackages.size()) + " active nodes.");
+
         }
 
         void CServer::processPacket(CSocketPackage *pkg, CPacket *packet, bool *pingConfirm)
         {
+            std::lock_guard<std::recursive_mutex> guard(PCHAIN->Mutex);
             // Received a PING
             if (packet->mMessageType == EMT_PING)
             {
@@ -277,6 +272,7 @@ namespace blockchain
                 else
                 {
                     CBlock *block = PCHAIN->getCurrentBlock();
+
                     CPacket respPacket;
                     do
                     {
@@ -300,31 +296,9 @@ namespace blockchain
             // Distribute new block
             else if (packet->mMessageType == EMT_WRITE_BLOCK)
             {
-                if(PCHAIN->hasHash(packet->mHash, 0))
-                {
-                    mLog.writeLine("Block has been already mined.");
-                    CPacket respPacket;
-                    respPacket.mMessageType = EMT_ERR;
-                    pkg->sendPacket(&respPacket);
-                }
-                else if(memcmp(packet->mPrevHash,PCHAIN->getCurrentBlock()->getHash(),SHA256_DIGEST_LENGTH) != 0)
-                {
-                    mLog.writeLine("Data size: " + std::to_string(packet->mDataSize));
-                    PCHAIN->appendToCurrentBlock(packet->mData, packet->mDataSize);
-                    PCHAIN->nextBlock();
-                    packet->destroyData();
-                    CPacket respPacket;
-                    respPacket.mMessageType = EMT_ACK;
-                    pkg->sendPacket(&respPacket);
-                    mLog.writeLine("Received block: " + PCHAIN->getCurrentBlock()->getHashStr());
-                }
-                else
-                {
-                    mLog.writeLine("Block previous hash mismatch.");
-                    CPacket respPacket;
-                    respPacket.mMessageType = EMT_ERR;
-                    pkg->sendPacket(&respPacket);
-                }
+                CPacket response;
+                response.mMessageType = PCHAIN->acceptBlock(packet) ? EMT_ACK : EMT_ERR;
+                pkg->sendPacket(&response);
 
             }
 

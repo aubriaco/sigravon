@@ -9,6 +9,7 @@
 #ifndef __I_NET_INCLUDED__
 #define __I_NET_INCLUDED__
 #include "CPacket.h"
+#include <cstddef>
 
 namespace blockchain
 {
@@ -23,6 +24,8 @@ namespace blockchain
         protected:
             INet();
         private:
+            void readExact(void* data, size_t size);
+            void writeExact(const void* data, size_t size);
             const uint32_t mChunkSize = 2048;   // chunk data size
 
             uint32_t recvUInt();

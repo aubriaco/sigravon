@@ -18,6 +18,8 @@
 #include <string>
 #include <pthread.h>
 #include <queue>
+#include <mutex>
+#include <atomic>
 
 
 namespace blockchain
@@ -29,18 +31,19 @@ namespace blockchain
         private:
             void* mChain;
             uint32_t mPort;
-            bool mRunning;
-            bool mStopped;
+            std::atomic<bool> mRunning;
+            std::atomic<bool> mStopped;
             struct sockaddr_in mAddr;
             pthread_t mWorkerThread;
             bool mPingConfirm;
             bool mChild;
-            bool mReady;
+            std::atomic<bool> mReady;
             CLog mLog;
 
             std::string mHost;
 
             std::queue<CPacket> mQueue;
+            std::mutex mQueueMutex;
         protected:
             void startWorker();
             static void* static_worker(void* param);

@@ -15,6 +15,7 @@
 #include <iostream>
 #include <signal.h>
 #include <algorithm>
+#include <memory>
 
 #define PCHAIN ((CChain *)mChain)
 
@@ -45,6 +46,8 @@ namespace blockchain
         CClient::~CClient()
         {
             stop();
+            if (mWorkerThread) pthread_join(mWorkerThread, nullptr);
+            if (mSocket > 0) close(mSocket);
         }
 
         void CClient::start()
@@ -68,7 +71,7 @@ namespace blockchain
         {
             pthread_attr_t tattr;
             pthread_attr_init(&tattr);
-            pthread_attr_setdetachstate(&tattr, PTHREAD_CREATE_DETACHED);
+            pthread_attr_setdetachstate(&tattr, PTHREAD_CREATE_JOINABLE);
             if (pthread_create(&mWorkerThread, &tattr, &static_worker, this) != 0)
                 throw std::runtime_error("Failed to start client worker thread.");
             pthread_attr_destroy(&tattr);
@@ -121,6 +124,7 @@ namespace blockchain
 
                 bool initialized = mChild;
 
+                writePacket.reset();
                 // Main loop
                 while (mRunning)
                 {
@@ -141,15 +145,20 @@ namespace blockchain
                         mReady = true;
 
                     // Process queue
-                    while (mQueue.size() > 0)
+                    while (true)
                     {
-                        CPacket next = mQueue.front();
+                        CPacket next;
+                        {
+                            std::lock_guard<std::mutex> guard(mQueueMutex);
+                            if (mQueue.empty()) break;
+                            next = mQueue.front(); mQueue.pop();
+                        }
                         sendPacket(&next);
                         next.destroyData();
                         gotPacket = recvPacket();
                         processPacket(&gotPacket, next.mMessageType);
                         gotPacket.destroyData();
-                        mQueue.pop();
+
                     }
 
                     usleep(50000);
@@ -157,17 +166,15 @@ namespace blockchain
 
                 gotPacket.destroyData();
             }
-            catch (std::runtime_error e)
+            catch (const std::exception& e)
             {
                 mLog.errorLine(std::string("Error: ") + e.what());
             }
             shutdown(mSocket, SHUT_RDWR);
-            close(mSocket);
+            // The owner closes the descriptor after joining the worker.
             mLog.writeLine("Closed.");
             mStopped = true;
-            std::vector<CClient *>::iterator f = std::find(PCHAIN->getClientsPtr()->begin(), PCHAIN->getClientsPtr()->end(), this);
-            if (f != PCHAIN->getClientsPtr()->end())
-                PCHAIN->getClientsPtr()->erase(f);
+
         }
 
         void CClient::init()
@@ -176,63 +183,38 @@ namespace blockchain
 
             // Request initialize chain
             writePacket.mMessageType = EMT_INIT_CHAIN;
-            memcpy(writePacket.mHash, PCHAIN->getCurrentBlock()->getHash(), SHA256_DIGEST_LENGTH);
+            {
+                std::lock_guard<std::recursive_mutex> guard(PCHAIN->Mutex);
+                memcpy(writePacket.mHash, PCHAIN->getCurrentBlock()->getHash(), SHA256_DIGEST_LENGTH);
+            }
             sendPacket(&writePacket);
             CPacket gotPacket = recvPacket();
 
-            // Returns chain info
-            if (gotPacket.mMessageType == EMT_CHAIN_INFO)
-            {
-                PCHAIN->clear();
-                gotPacket.destroyData();
-                gotPacket = recvPacket();
-                if (gotPacket.mMessageType == EMT_WRITE_BLOCK)
-                {
-                    mLog.writeLine("Copying chain over from node.");
-                    CBlock* nextBlock = 0;
-                    while (gotPacket.mMessageType == EMT_WRITE_BLOCK)
-                    {
-                        CBlock *block = new CBlock(0, gotPacket.mHash);
-                        block->setPrevHash(gotPacket.mPrevHash);
-                        block->setCreatedTS(gotPacket.mCreatedTS);
-                        block->setNonce(gotPacket.mNonce);
-                        uint8_t *data = new uint8_t[gotPacket.mDataSize];
-                        memcpy(data, gotPacket.mData, gotPacket.mDataSize);
-                        block->setAllocatedData(data, gotPacket.mDataSize);
-
-                        if(nextBlock)
-                            nextBlock->setPrevBlock(block);
-
-                        PCHAIN->insertBlock(block);
-
-                        nextBlock = block;
-
-                        mLog.writeLine("Copied block: " + block->getHashStr() + " Size: " + std::to_string(block->getDataSize()));
-                        gotPacket.destroyData();
-                        gotPacket = recvPacket();
+            if (gotPacket.mMessageType != EMT_CHAIN_INFO)
+                throw std::runtime_error("Sync error: expected chain info.");
+            gotPacket = recvPacket();
+            if (gotPacket.mMessageType == EMT_ACK) return; // Unchanged chain.
+            std::vector<CBlock*> blocks;
+            try {
+                while (gotPacket.mMessageType == EMT_WRITE_BLOCK) {
+                    std::unique_ptr<CBlock> block(new CBlock(nullptr, gotPacket.mHash));
+                    block->setPrevHash(gotPacket.mPrevHash);
+                    block->setCreatedTS(gotPacket.mCreatedTS); block->setNonce(gotPacket.mNonce);
+                    block->appendData(gotPacket.mData, gotPacket.mDataSize);
+                    if (!block->isValid()) throw std::runtime_error("Invalid received block hash.");
+                    if (!blocks.empty()) {
+                        if (memcmp(blocks.front()->getPrevHash(), block->getHash(), SHA256_DIGEST_LENGTH))
+                            throw std::runtime_error("Invalid received chain link.");
+                        blocks.front()->setPrevBlock(block.get());
                     }
-                    if (gotPacket.mMessageType == EMT_ACK)
-                    {
-                        mLog.writeLine("Sync complete.");
-                    }
-                    else
-                    {
-                        mLog.writeLine("Sync error.");
-                        throw std::runtime_error("Sync error.");
-                    }
+                    blocks.insert(blocks.begin(), block.release());
+                    gotPacket = recvPacket();
                 }
-                else
-                {
-                    mLog.writeLine("Sync error no blocks.");
-                    throw std::runtime_error("Sync error no blocks.");
-                }
-            }
-
-            // Error out no chain info
-            else
-            {
-                mLog.writeLine("Sync error no chain info.");
-                throw std::runtime_error("Sync error no chain info.");
+                if (gotPacket.mMessageType != EMT_ACK || blocks.empty()) throw std::runtime_error("Incomplete sync.");
+                PCHAIN->replaceChain(blocks);
+            } catch (...) {
+                for (auto block : blocks) delete block;
+                throw;
             }
         }
 
@@ -263,6 +245,7 @@ namespace blockchain
         void CClient::stop()
         {
             mRunning = false;
+            if (mSocket > 0) shutdown(mSocket, SHUT_RDWR);
         }
 
         // Send distribute block
@@ -274,6 +257,9 @@ namespace blockchain
             packet.mDataSize = block->getDataSize();
             memcpy(packet.mHash, block->getHash(), SHA256_DIGEST_LENGTH);
             memcpy(packet.mPrevHash, block->getPrevHash(), SHA256_DIGEST_LENGTH);
+            packet.mCreatedTS = block->getCreatedTS();
+            packet.mNonce = block->getNonce();
+            std::lock_guard<std::mutex> guard(mQueueMutex);
             mQueue.push(packet);
         }
 

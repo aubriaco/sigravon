@@ -15,6 +15,8 @@
 #include "net/CClient.h"
 #include "CLog.h"
 #include <vector>
+#include <mutex>
+#include <atomic>
 
 namespace blockchain
 {
@@ -30,11 +32,15 @@ namespace blockchain
         uint32_t mNetPort;
         net::CServer* mServer;
         std::vector<net::CClient*> mClients;
-        bool mRunning;
-        bool mStopped;
-        bool mReady;
+        std::atomic<bool> mRunning;
+        std::atomic<bool> mStopped;
+        std::atomic<bool> mReady;
         CLog mLog;
     public:
+        std::recursive_mutex Mutex;
+        bool acceptBlock(net::CPacket* packet);
+        bool validateBlocks(const std::vector<CBlock*>& blocks);
+        void replaceChain(std::vector<CBlock*>& blocks);
         CChain(const std::string& hostname, uint32_t hostPort = 7698, int difficulty = 0, storage::E_STORAGE_TYPE storageType = storage::EST_NONE);
         CChain(const std::string& hostname, uint32_t hostPort = 7698, bool newChain = false, const std::string& connectToNode = std::string(), int difficulty = 0, storage::E_STORAGE_TYPE storageType = storage::EST_NONE, uint32_t connectPort = 7698);     //
         ~CChain();                                                                          //

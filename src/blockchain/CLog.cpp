@@ -24,11 +24,11 @@ namespace blockchain
     void CLog::writeLine(const std::string& str)
     {
         time_t rawtime;
-        struct tm* timeinfo;
+        struct tm timeinfo;
         char timestamp[32];
         time(&rawtime);
-        timeinfo = localtime(&rawtime);
-        strftime(timestamp, 32, "%X", timeinfo);
+        localtime_r(&rawtime, &timeinfo);
+        strftime(timestamp, 32, "%X", &timeinfo);
 
         fprintf(stdout, "[%s] (%s) %s\n", timestamp, mModuleName.c_str(), str.c_str());
     }
@@ -36,11 +36,11 @@ namespace blockchain
     void CLog::errorLine(const std::string& str)
     {
         time_t rawtime;
-        struct tm* timeinfo;
+        struct tm timeinfo;
         char timestamp[32];
         time(&rawtime);
-        timeinfo = localtime(&rawtime);
-        strftime(timestamp, 32, "%X", timeinfo);
+        localtime_r(&rawtime, &timeinfo);
+        strftime(timestamp, 32, "%X", &timeinfo);
 
         fprintf(stderr, "[%s] (%s) %s\n", timestamp, mModuleName.c_str(), str.c_str());
     }

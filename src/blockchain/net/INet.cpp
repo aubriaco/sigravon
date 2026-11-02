@@ -10,6 +10,9 @@
 #include <stdexcept>
 #include <netinet/in.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <cerrno>
+#include <memory>
 
 namespace blockchain
 {
@@ -18,6 +21,27 @@ namespace blockchain
         INet::INet()
         {
             mSocket = 0;
+        }
+
+        void INet::readExact(void* data, size_t size)
+        {
+            auto ptr = static_cast<uint8_t*>(data);
+            while (size) {
+                ssize_t n = recv(mSocket, ptr, size, 0);
+                if (n < 0 && errno == EINTR) continue;
+                if (n <= 0) throw std::runtime_error("Connection closed or receive failed.");
+                ptr += n; size -= n;
+            }
+        }
+        void INet::writeExact(const void* data, size_t size)
+        {
+            auto ptr = static_cast<const uint8_t*>(data);
+            while (size) {
+                ssize_t n = send(mSocket, ptr, size, MSG_NOSIGNAL);
+                if (n < 0 && errno == EINTR) continue;
+                if (n <= 0) throw std::runtime_error("Connection closed or send failed.");
+                ptr += n; size -= n;
+            }
         }
 
         CPacket INet::recvPacket()
@@ -38,6 +62,8 @@ namespace blockchain
             memcpy(packet.mPrevHash, hashData, SHA256_DIGEST_LENGTH);
             delete[] hashData;
             packet.mDataSize = recvUInt();
+            if (packet.mDataSize > 16 * 1024 * 1024)
+                throw std::runtime_error("Packet exceeds 16 MiB limit.");
             if(packet.mDataSize != 0)
             {
                 packet.mData = recvDataAlloc(packet.mDataSize);
@@ -64,85 +90,57 @@ namespace blockchain
         uint32_t INet::recvUInt()
         {
             uint32_t netNum = 0;
-            if(recv(mSocket, (void*)&netNum, sizeof(uint32_t), 0) < 0)
-                throw std::runtime_error("Failed to receive UINT32.");
+            readExact(&netNum, sizeof(uint32_t));
             return ntohl(netNum);
         }
 
         void INet::sendUInt(uint32_t num)
         {
             uint32_t netNum = htonl(num);
-            if(send(mSocket, (void*)&netNum, sizeof(uint32_t), 0) < 0)
-                throw std::runtime_error("Failed to send UINT32.");
+            writeExact(&netNum, sizeof(uint32_t));
         }
 
         int32_t INet::recvInt()
         {
             uint32_t netNum = 0;
-            if(recv(mSocket, (void*)&netNum, sizeof(uint32_t), 0) < 0)
-                throw std::runtime_error("Failed to receive INT32.");
+            readExact(&netNum, sizeof(uint32_t));
             return ntohl(netNum);
         }
 
         void INet::sendInt(int32_t num)
         {
             uint32_t netNum = htonl((uint32_t)num);
-            if(send(mSocket, (void*)&netNum, sizeof(uint32_t), 0) < 0)
-                throw std::runtime_error("Failed to send INT32.");
+            writeExact(&netNum, sizeof(uint32_t));
         }
 
         uint64_t INet::recvUInt64()
         {
             uint32_t netHigh = 0;
             uint32_t netLow = 0;
-            if(recv(mSocket, (void*)&netHigh, sizeof(uint32_t), 0) < 0)
-                throw std::runtime_error("Failed to receive UINT64 (H).");
-            if(recv(mSocket, (void*)&netLow, sizeof(uint32_t), 0) < 0)
-                throw std::runtime_error("Failed to receive UINT64 (L).");
+            readExact(&netHigh, sizeof(uint32_t));
+            readExact(&netLow, sizeof(uint32_t));
 
-            return (((uint64_t)ntohl(netHigh) & 0xFFFFFFFFLL) << 32) | ((uint64_t)ntohl(netLow) >> 32);
+            return (((uint64_t)ntohl(netHigh) & 0xFFFFFFFFLL) << 32) | ((uint64_t)ntohl(netLow));
         }
 
         void INet::sendUInt64(uint64_t num)
         {
             uint32_t netHigh = htonl((uint32_t)(num >> 32));
             uint32_t netLow = htonl((uint32_t)(num & 0xFFFFFFFFLL));
-            if(send(mSocket, (void*)&netHigh, sizeof(uint32_t), 0) < 0)
-                throw std::runtime_error("Failed to send UINT64 (H).");
-            if(send(mSocket, (void*)&netLow, sizeof(uint32_t), 0) < 0)
-                throw std::runtime_error("Failed to send UINT64 (L).");
+            writeExact(&netHigh, sizeof(uint32_t));
+            writeExact(&netLow, sizeof(uint32_t));
         }
 
         uint8_t* INet::recvDataAlloc(uint64_t size)
         {
-            uint32_t chunkSize = mChunkSize;
-            uint8_t* data = new uint8_t[size];
-            uint8_t* ptr = data;
-            while(ptr < (data + size))
-            {
-                if((ptr + chunkSize) > (data + size))
-                    chunkSize = (data + size - ptr);
-                ssize_t r = recv(mSocket, (void*)ptr, sizeof(uint8_t) * chunkSize, 0);
-                if(r < 0)
-                    throw std::runtime_error("Failed to receive data chunk.");                
-                ptr += r;
-            }
-            return data;
+            std::unique_ptr<uint8_t[]> data(new uint8_t[size]);
+            readExact(data.get(), size);
+            return data.release();
         }
 
         void INet::sendData(uint8_t* data, uint64_t size)
         {
-            uint32_t chunkSize = mChunkSize;
-            uint8_t* ptr = data;
-            while(ptr < (data+size))
-            {
-                if((ptr + chunkSize) > (data + size))
-                    chunkSize = (data + size - ptr);
-                ssize_t r = send(mSocket, (void*)ptr, sizeof(uint8_t) * chunkSize, 0);
-                if(r < 0)
-                    throw std::runtime_error("Failed to send data chunk.");
-                ptr += r;
-            }
+            writeExact(data, size);
         }
     }
 }

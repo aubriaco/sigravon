@@ -37,9 +37,23 @@ namespace blockchain
                 reset();
             }
 
-            ~CPacket()
-            {
+            CPacket(const CPacket& other) : CPacket() { *this = other; }
+            CPacket& operator=(const CPacket& other) {
+                if (this == &other) return *this;
+                uint8_t* copy = nullptr;
+                if (other.mDataSize) {
+                    copy = new uint8_t[other.mDataSize];
+                    memcpy(copy, other.mData, other.mDataSize);
+                }
+                destroyData();
+                mVersion = other.mVersion; mMessageType = other.mMessageType;
+                mNonce = other.mNonce; mCreatedTS = other.mCreatedTS;
+                memcpy(mHash, other.mHash, sizeof(mHash));
+                memcpy(mPrevHash, other.mPrevHash, sizeof(mPrevHash));
+                mDataSize = other.mDataSize; mData = copy; mTrackDataAlloc = copy != nullptr;
+                return *this;
             }
+            ~CPacket() { destroyData(); }
 
             void destroyData()
             {

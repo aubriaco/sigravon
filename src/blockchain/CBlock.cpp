@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <stdexcept>
+#include <limits>
 
 namespace blockchain
 {
@@ -100,6 +102,9 @@ namespace blockchain
 
     void CBlock::appendData(uint8_t* data, uint32_t size)
     {
+        if (size > 16 * 1024 * 1024 || mDataSize > 16 * 1024 * 1024 - size)
+            throw std::runtime_error("Block exceeds 16 MiB limit.");
+        if (!size) return;
         uint8_t* newData = new uint8_t[mDataSize + size];
         uint8_t* ptr = newData;
         if(mDataSize != 0)
@@ -115,7 +120,9 @@ namespace blockchain
 
     bool CBlock::isDifficulty(int difficulty)
     {
-        for(uint32_t n = 0; n < difficulty; n++)
+        if (difficulty < 0 || difficulty > SHA256_DIGEST_LENGTH)
+            throw std::runtime_error("Invalid difficulty.");
+        for(int n = 0; n < difficulty; n++)
         {
             if(mHash[n] != 0)
                 return false;   
@@ -125,6 +132,7 @@ namespace blockchain
 
     void CBlock::mine(int difficulty)
     {
+        calculateHash();
         while(!isDifficulty(difficulty))
         {
             mNonce++;

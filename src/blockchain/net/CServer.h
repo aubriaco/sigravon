@@ -18,6 +18,8 @@
 #include <pthread.h>
 #include <string.h>
 #include <vector>
+#include <atomic>
+#include <mutex>
 
 namespace blockchain
 {
@@ -29,11 +31,11 @@ namespace blockchain
             void* mChain;
             std::vector<CNodeInfo> mNodeList;
             uint32_t mListenPort;
-            int mListenerSocket;
+            std::atomic<int> mListenerSocket;
             int mBacklog;
             struct sockaddr_in mServerAddr;
-            bool mRunning;
-            bool mStopped;
+            std::atomic<bool> mRunning;
+            std::atomic<bool> mStopped;
             pthread_t mWorkerThread;
 
             CLog mLog;
@@ -43,7 +45,7 @@ namespace blockchain
             public:
                 CServer* mServer;
                 pthread_t mThread;
-                bool mRunning;
+                std::atomic<bool> mRunning;
 
                 CSocketPackage(CServer* server, int socket)
                 {

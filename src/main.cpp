@@ -18,11 +18,11 @@ using namespace std;
 using namespace blockchain;
 
 CChain *gChain;
+volatile sig_atomic_t interrupted = 0;
 
 void interruptCallback(int sig)
 {
-    cout << "\n";
-    gChain->stop();
+    interrupted = 1;
 }
 
 bool tobool(std::string str)
@@ -36,6 +36,7 @@ bool tobool(std::string str)
 }
 
 void printChain(CChain* chain) {
+    std::lock_guard<std::recursive_mutex> guard(chain->Mutex);
     CBlock *cur = chain->getCurrentBlock();
     do
     {
@@ -141,6 +142,8 @@ int main(int argc, char **argv)
 
     CBlock *current = chain.getCurrentBlock();
 
+    {
+    std::lock_guard<std::recursive_mutex> guard(chain.Mutex);
     if (isNewChain)
     {
         uint8_t *garbage = new uint8_t[32];
@@ -201,6 +204,8 @@ int main(int argc, char **argv)
 
     printChain(&chain);
 
+    }
+
     // Interrupt Signal
     struct sigaction sigIntHandler;
     sigIntHandler.sa_handler = interruptCallback;
@@ -214,6 +219,8 @@ int main(int argc, char **argv)
     while (chain.isRunning()) {
 
         usleep(5000);
+        if (interrupted) { chain.stop(); break; }
+        std::lock_guard<std::recursive_mutex> guard(chain.Mutex);
         if(printedBlock != chain.getCurrentBlock())
         {
             printChain(&chain);
