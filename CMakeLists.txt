@@ -55,6 +55,10 @@ if(BUILD_TESTING)
         blockchain_lib
     )
 
+    add_executable(blockchain_trusted_signers tests/trusted_signers.cpp)
+    target_link_libraries(blockchain_trusted_signers PRIVATE blockchain_lib)
+    add_test(NAME blockchain_trusted_signers COMMAND blockchain_trusted_signers)
+
     add_executable(blockchain_signed_data tests/signed_data.cpp)
     target_link_libraries(blockchain_signed_data PRIVATE blockchain_lib)
     add_test(NAME blockchain_signed_data COMMAND blockchain_signed_data)
@@ -91,5 +95,9 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/dotnet/"
 )
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/SIGNED_DATA.md"
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/blockchain
+)
+
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/TRUSTED_SIGNERS.md"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/blockchain
 )

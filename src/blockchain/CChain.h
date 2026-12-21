@@ -9,6 +9,8 @@
 #ifndef __C_CHAIN_INCLUDED__
 #define __C_CHAIN_INCLUDED__
 #include "CBlock.h"
+#include "CTrustedSigners.h"
+#include <memory>
 #include "storage/EStorageType.h"
 #include "storage/IStorage.h"
 #include "net/CServer.h"
@@ -37,16 +39,23 @@ namespace blockchain
         std::atomic<bool> mReady;
         CLog mLog;
         std::string mTrustedSigningPublicKey;
+        std::string mTrustedRegistryAdministrator;
+        std::unique_ptr<CTrustedSigners> mTrustedSigners;
         bool hasValidSignature(CBlock *block) const;
 
     public:
         std::recursive_mutex Mutex;
         // Optional pinned signer policy for all finalized data. Cannot be disabled or changed.
         void requireSignedData(const std::string &trustedPublicKeyPem);
+        // Administrator-signed, append-only public-key registry. Validates all existing records.
+        void requireTrustedSigners(const uint8_t* registry, uint32_t size, const std::string& administratorPublicKeyPem);
         bool acceptBlock(net::CPacket *packet);
         bool validateBlocks(const std::vector<CBlock *> &blocks);
         void replaceChain(std::vector<CBlock *> &blocks);
         CChain(const std::string &hostname, uint32_t hostPort = 7698, int difficulty = 0, storage::E_STORAGE_TYPE storageType = storage::EST_NONE);
+        // Verify administrator registry before loading records or starting the listener.
+        CChain(const std::string& hostname, uint32_t hostPort, int difficulty, storage::E_STORAGE_TYPE storageType,
+               const uint8_t* registry, uint32_t registrySize, const std::string& administratorPublicKeyPem);
         CChain(const std::string &hostname, uint32_t hostPort = 7698, bool newChain = false, const std::string &connectToNode = std::string(), int difficulty = 0, storage::E_STORAGE_TYPE storageType = storage::EST_NONE, uint32_t connectPort = 7698); //
         ~CChain();                                                                                                                                                                                                                                        //
         void appendToCurrentBlock(uint8_t *data, uint32_t size);

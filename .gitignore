@@ -2,3 +2,10 @@ build/
 bin/
 obj/
 data/
+# Local signing keys and generated application state
+keys/
+data/
+*-private.pem
+*.private.pem
+**/bin/
+**/obj/

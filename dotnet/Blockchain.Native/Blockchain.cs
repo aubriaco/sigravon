@@ -35,6 +35,21 @@ public sealed class Blockchain : IDisposable
         handle = new ChainHandle(pointer);
     }
 
+    private Blockchain(ChainHandle nativeHandle) => handle = nativeHandle;
+
+    /// <summary>Establish trust before loading historical records or starting native peer networking.</summary>
+    public static Blockchain OpenTrusted(TrustedSignerRegistry registry, string trustedAdministratorPublicKeyPem,
+        string host = "127.0.0.1", ushort port = 0, int difficulty = 0, StorageType storage = StorageType.None)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        ArgumentException.ThrowIfNullOrWhiteSpace(trustedAdministratorPublicKeyPem);
+        ArgumentException.ThrowIfNullOrWhiteSpace(host);
+        byte[] bytes = registry.ToBinary();
+        Check(Native.CreateTrusted(host, port, difficulty, (int)storage, bytes, checked((uint)bytes.Length),
+            trustedAdministratorPublicKeyPem, out var pointer));
+        return new Blockchain(new ChainHandle(pointer));
+    }
+
     public ulong BlockCount
     {
         get { lock (sync) { ThrowIfDisposed(); Check(Native.BlockCount(handle, out var value)); return value; } }
@@ -62,6 +77,24 @@ public sealed class Blockchain : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(trustedPublicKeyPem);
         lock (sync) { ThrowIfDisposed(); Check(Native.RequireSignedData(handle, trustedPublicKeyPem)); }
+    }
+
+    /// <summary>Verify an administrator-signed binary registry and enforce its signer ID/key mappings.</summary>
+    public void RequireTrustedSigners(byte[] signedRegistry, string trustedAdministratorPublicKeyPem)
+    {
+        ArgumentNullException.ThrowIfNull(signedRegistry);
+        ArgumentException.ThrowIfNullOrWhiteSpace(trustedAdministratorPublicKeyPem);
+        lock (sync)
+        {
+            ThrowIfDisposed();
+            Check(Native.RequireTrustedSigners(handle, signedRegistry, checked((uint)signedRegistry.Length), trustedAdministratorPublicKeyPem));
+        }
+    }
+
+    public void RequireTrustedSigners(TrustedSignerRegistry registry, string trustedAdministratorPublicKeyPem)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        RequireTrustedSigners(registry.ToBinary(), trustedAdministratorPublicKeyPem);
     }
 
     public void Commit(SignedData data)
@@ -136,6 +169,13 @@ public sealed class Blockchain : IDisposable
         internal static extern int ReadBlockData(ChainHandle chain, ulong index, out IntPtr result, out uint size);
         [DllImport(Library, EntryPoint = "bc_free_data", CallingConvention = CallingConvention.Cdecl)]
         internal static extern void FreeData(IntPtr data);
+        [DllImport(Library, EntryPoint = "bc_require_trusted_signers", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int RequireTrustedSigners(ChainHandle chain, [In] byte[] registry, uint size,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string administratorPublicKeyPem);
+        [DllImport(Library, EntryPoint = "bc_create_trusted", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int CreateTrusted([MarshalAs(UnmanagedType.LPUTF8Str)] string host, ushort port,
+            int difficulty, int storage, [In] byte[] registry, uint size,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string administratorPublicKeyPem, out IntPtr result);
         private const string Library = "blockchain"; // Resolves libblockchain.so on Linux.
         [DllImport(Library, EntryPoint = "bc_create", CallingConvention = CallingConvention.Cdecl)]
         internal static extern int Create([MarshalAs(UnmanagedType.LPUTF8Str)] string host, ushort port, int difficulty, int storage, out IntPtr result);

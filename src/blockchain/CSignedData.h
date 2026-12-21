@@ -22,6 +22,7 @@ namespace blockchain
                                 const std::string &keyId, const std::string &privateKeyPem,
                                 const std::string &password = {});
         static CSignedData fromBinary(const uint8_t *data, uint32_t size);
+        static std::string normalizePublicKey(const std::string& publicKeyPem);
         static void validatePublicKey(const std::string &publicKeyPem);
         bool verify(const std::string &trustedPublicKeyPem) const;
         const uint8_t *getData() const noexcept { return mBytes.data(); }

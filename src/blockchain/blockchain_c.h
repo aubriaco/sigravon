@@ -26,11 +26,19 @@ extern "C"
      * Destroy only after all calls using the handle have completed. */
     BC_API int32_t bc_create(const char *host, uint16_t port, int32_t difficulty,
                              int32_t storage, bc_chain **result);
+    /* Configures trust before loading chain records and before accepting peer traffic. */
+    BC_API int32_t bc_create_trusted(const char *host, uint16_t port, int32_t difficulty, int32_t storage,
+                                    const uint8_t *registry, uint32_t size,
+                                    const char *administrator_public_key_pem, bc_chain **result);
     BC_API int32_t bc_destroy(bc_chain *chain);
     BC_API int32_t bc_stop(bc_chain *chain);
     BC_API int32_t bc_commit(bc_chain *chain, const uint8_t *data, uint32_t size);
     /* Pins the trusted P-256 public key for all finalized data on this instance.
      * Call before commits/connections and on every restart. Cannot change or disable. */
+    /* Registry envelope must be signed by the separately pinned administrator.
+     * Higher revisions may add keys, never remove or rebind historical signer IDs. */
+    BC_API int32_t bc_require_trusted_signers(bc_chain *chain, const uint8_t *registry,
+                                            uint32_t size, const char *administrator_public_key_pem);
     BC_API int32_t bc_require_signed_data(bc_chain *chain, const char *public_key_pem);
     /* Allocate an exact binary copy of mData. No JSON; free with bc_free_data. */
     BC_API int32_t bc_read_block_data(bc_chain *chain, uint64_t index, uint8_t **result, uint32_t *size);

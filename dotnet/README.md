@@ -105,3 +105,7 @@ it was not compiled in the preparation environment.
 ## Binary signed data
 
 See [../SIGNED_DATA.md](../SIGNED_DATA.md) and `SignedExample` for `SignedData.Sign`, `RequireSignedData`, `Commit(SignedData)`, and `ReadSignedData`. This path uses binary data without JSON.
+
+## Administrator-managed registry and persistent holder keys
+
+See [../TRUSTED_SIGNERS.md](../TRUSTED_SIGNERS.md). `SignedExample` now provides `init-admin`, `init-signer`, `authorize`, `write`, and `read` commands. Use `Blockchain.OpenTrusted` to set trust before loading history or accepting peers.

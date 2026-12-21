@@ -1,3 +1,15 @@
+## Administrator-managed multi-signer ledger
+
+- Support multiple registered signer IDs/public keys on the same chain.
+- Require an administrator-signed binary registry to authorize new keys; reject unregistered holders and signer-ID impersonation.
+- Pin the administrator and registry identity; enforce append-only ID/key mappings and monotonic revisions within a running node.
+- Add trusted native/C/C# constructors that configure signature checks before loading history or starting peer networking.
+- Add persistent P-256 key loading/creation, optional encrypted PEM storage, atomic creation, restrictive Unix permissions, and safe failure without replacing existing keys.
+- Replace the ephemeral signed example with administrator initialization, holder initialization, authorization, write and read commands; remove private-key console output.
+- Verify chain integrity before finalizing or accepting another block; validate signed historical records using their registered keys.
+- Validate stored block/header hashes and metadata sizes, and clean up resources on failed initialization or corrupt file reads.
+- Add native multi-signer, authorization, persistence/restart and tamper-detection tests, plus managed integration checks and migration documentation.
+
 ## Binary signed payloads
 
 - Add `CSignedData` with a versioned, big-endian binary envelope and readable payload.

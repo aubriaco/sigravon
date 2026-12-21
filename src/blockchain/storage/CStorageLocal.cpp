@@ -12,6 +12,10 @@
 #include <string.h>
 #include <stdexcept>
 #include <algorithm>
+#include <memory>
+#include <set>
+
+namespace { struct FileCloser { void operator()(FILE* file) const noexcept { if (file) fclose(file); } }; }
 
 namespace blockchain
 {
@@ -41,98 +45,100 @@ namespace blockchain
         {
         }
 
-        void CStorageLocal::loadChain(std::vector<CBlock *> *chain)
+        void CStorageLocal::loadChain(std::vector<CBlock*>* chain)
         {
-            if (mMetaData.count("LAST_BLOCK_HASH") != 0)
-            {
-                for (auto old : *chain)
-                    delete old;
-                chain->clear();
-
-                CBlock *block = new CBlock(0, mMetaData["LAST_BLOCK_HASH"].data());
-                load(block);
-                chain->push_back(block);
-                CBlock *cur = block;
-
-                while (cur->hasPrevHash())
-                {
-                    block = new CBlock(0, cur->getPrevHash());
-                    load(block);
-                    if (memcmp(cur->getPrevHash(), block->getHash(), SHA256_DIGEST_LENGTH))
-                        throw std::runtime_error("Invalid stored chain link.");
-                    cur->setPrevBlock(block);
-                    chain->insert(chain->begin(), block);
-                    cur = block;
-                }
-
-                uint64_t chainSize = 0;
-                memcpy(&chainSize, mMetaData["BLOCK_COUNT"].data(), sizeof(uint64_t));
-                if (chain->size() != chainSize)
-                    throw std::runtime_error("Manifest: Chain size does not match BLOCK_COUNT.");
+            if (!mMetaData.count("LAST_BLOCK_HASH")) return;
+            if (mMetaData["LAST_BLOCK_HASH"].size() != SHA256_DIGEST_LENGTH ||
+                !mMetaData.count("BLOCK_COUNT") || mMetaData["BLOCK_COUNT"].size() != sizeof(uint64_t))
+                throw std::runtime_error("Invalid chain metadata lengths.");
+            uint64_t expected = 0;
+            memcpy(&expected, mMetaData["BLOCK_COUNT"].data(), sizeof(expected));
+            if (!expected) throw std::runtime_error("Invalid stored block count.");
+            for (auto old : *chain) delete old;
+            chain->clear();
+            auto owned = std::make_unique<CBlock>(nullptr, mMetaData["LAST_BLOCK_HASH"].data());
+            load(owned.get());
+            chain->push_back(owned.get());
+            CBlock* current = owned.release();
+            std::set<std::string> seen{current->getHashStr()};
+            while (current->hasPrevHash()) {
+                if (chain->size() >= expected) throw std::runtime_error("Stored chain exceeds declared block count.");
+                owned = std::make_unique<CBlock>(nullptr, current->getPrevHash());
+                if (!seen.insert(owned->getHashStr()).second) throw std::runtime_error("Cycle in stored chain.");
+                load(owned.get());
+                chain->insert(chain->begin(), owned.get());
+                current->setPrevBlock(owned.get());
+                current = owned.release();
             }
+            if (chain->size() != expected) throw std::runtime_error("Manifest: Chain size does not match BLOCK_COUNT.");
         }
 
         void CStorageLocal::load(CBlock *block)
         {
             std::string path(mBasePath + block->getHashStr());
-            FILE *file = fopen(path.c_str(), "rb");
+            std::unique_ptr<FILE, FileCloser> file(fopen(path.c_str(), "rb"));
             if (file)
             {
                 size_t r;
                 uint32_t version = 0;
-                r = fread(&version, sizeof(uint32_t), 1, file);
+                r = fread(&version, sizeof(uint32_t), 1, file.get());
                 if (r != 1)
                     throw std::runtime_error("Could not read version.");
 
-                // todo: check version
+                if (version != Version) throw std::runtime_error("Unsupported stored block version.");
 
                 uint8_t hash[SHA256_DIGEST_LENGTH];
-                r = fread(hash, sizeof(uint8_t), SHA256_DIGEST_LENGTH, file);
+                r = fread(hash, sizeof(uint8_t), SHA256_DIGEST_LENGTH, file.get());
                 if (r != SHA256_DIGEST_LENGTH)
                     throw std::runtime_error("Could not read hash.");
 
+                if (memcmp(hash, block->getHash(), SHA256_DIGEST_LENGTH))
+                    throw std::runtime_error("Stored block header hash does not match filename.");
+
                 uint8_t prevHash[SHA256_DIGEST_LENGTH];
-                r = fread(prevHash, sizeof(uint8_t), SHA256_DIGEST_LENGTH, file);
+                r = fread(prevHash, sizeof(uint8_t), SHA256_DIGEST_LENGTH, file.get());
                 if (r != SHA256_DIGEST_LENGTH)
                     throw std::runtime_error("Could not read prevHash.");
 
                 block->setPrevHash(prevHash);
 
                 time_t createdTS = 0;
-                r = fread(&createdTS, sizeof(time_t), 1, file);
+                r = fread(&createdTS, sizeof(time_t), 1, file.get());
                 if (r != 1)
                     throw std::runtime_error("Could not read createdTS.");
 
                 block->setCreatedTS(createdTS);
 
                 uint32_t nonce = 0;
-                r = fread(&nonce, sizeof(uint32_t), 1, file);
+                r = fread(&nonce, sizeof(uint32_t), 1, file.get());
                 if (r != 1)
                     throw std::runtime_error("Could not read nonce.");
 
                 block->setNonce(nonce);
 
                 uint32_t dataSize = 0;
-                r = fread(&dataSize, sizeof(uint32_t), 1, file);
+                r = fread(&dataSize, sizeof(uint32_t), 1, file.get());
                 if (r != 1)
                     throw std::runtime_error("Could not read dataSize.");
 
                 if (dataSize > 16 * 1024 * 1024)
                     throw std::runtime_error("Block exceeds size limit.");
-                uint8_t *data = new uint8_t[dataSize];
-                uint8_t *ptr = data;
+                auto data = std::make_unique<uint8_t[]>(dataSize);
+                uint8_t *ptr = data.get();
                 for (uint32_t n = 0; n < dataSize; n += mChunkSize)
                 {
                     auto wanted = std::min(mChunkSize, dataSize - n);
-                    r = fread(ptr, sizeof(uint8_t), wanted, file);
+                    r = fread(ptr, sizeof(uint8_t), wanted, file.get());
                     if (r != wanted)
                         throw std::runtime_error("Could not read data chunk.");
                     ptr += r;
                 }
 
-                block->setAllocatedData(data, dataSize);
+                block->setAllocatedData(data.release(), dataSize);
 
-                fclose(file);
+                if (fgetc(file.get()) != EOF || ferror(file.get()))
+                    throw std::runtime_error("Trailing bytes or read failure in stored block.");
+                if (!block->isValid()) throw std::runtime_error("Stored block hash verification failed.");
             }
             else
                 throw std::runtime_error("Block file not found.");
@@ -166,57 +172,62 @@ namespace blockchain
         void CStorageLocal::loadMetaData()
         {
             std::string metaDataFn(mBasePath + "metadata");
-            FILE *file = fopen(metaDataFn.c_str(), "rb");
+            std::unique_ptr<FILE, FileCloser> file(fopen(metaDataFn.c_str(), "rb"));
             if (file)
             {
+                decltype(mMetaData) parsed;
                 size_t r = 0;
 
                 uint32_t version = 0;
-                r = fread(&version, sizeof(uint32_t), 1, file);
+                r = fread(&version, sizeof(uint32_t), 1, file.get());
                 if (r != 1)
                     throw std::runtime_error("Could not read version.");
 
-                // todo: check version
+                if (version != Version) throw std::runtime_error("Unsupported metadata version.");
 
                 uint64_t varCount = 0;
-                r = fread(&varCount, sizeof(uint64_t), 1, file);
+                r = fread(&varCount, sizeof(uint64_t), 1, file.get());
                 if (r != 1)
                     throw std::runtime_error("Could not read varCount.");
 
+                if (varCount > 128) throw std::runtime_error("Invalid metadata field count.");
                 for (uint64_t n = 0; n < varCount; n++)
                 {
 
                     uint32_t varSize = 0;
-                    r = fread(&varSize, sizeof(uint32_t), 1, file);
+                    r = fread(&varSize, sizeof(uint32_t), 1, file.get());
                     if (r != 1)
                         throw std::runtime_error("Could not read varSize.");
 
+                    if (!varSize || varSize > 1024) throw std::runtime_error("Invalid metadata name size.");
                     std::string varName;
                     varName.resize(varSize);
 
-                    r = fread((void *)varName.data(), sizeof(char), varSize, file);
+                    r = fread((void *)varName.data(), sizeof(char), varSize, file.get());
                     if (r != varSize)
                         throw std::runtime_error("Could not read varName.");
 
                     uint32_t valSize = 0;
-                    r = fread(&valSize, sizeof(uint32_t), 1, file);
+                    r = fread(&valSize, sizeof(uint32_t), 1, file.get());
                     if (r != 1)
                         throw std::runtime_error("Could not read valSize.");
 
+                    if (valSize > 1024 * 1024) throw std::runtime_error("Invalid metadata value size.");
                     std::basic_string<uint8_t> varVal;
                     if (valSize != 0)
                     {
                         varVal.resize(valSize);
 
-                        r = fread((void *)varVal.data(), sizeof(uint8_t), valSize, file);
+                        r = fread((void *)varVal.data(), sizeof(uint8_t), valSize, file.get());
                         if (r != valSize)
                             throw std::runtime_error("Could not read varVal.");
                     }
 
-                    mMetaData[varName] = varVal;
+                    if (!parsed.emplace(varName, varVal).second) throw std::runtime_error("Duplicate metadata field.");
                 }
 
-                fclose(file);
+                if (fgetc(file.get()) != EOF || ferror(file.get())) throw std::runtime_error("Trailing bytes or read failure in metadata.");
+                mMetaData.swap(parsed);
             }
         }
 

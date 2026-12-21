@@ -15,8 +15,21 @@
 
 namespace blockchain
 {
-    CChain::CChain(const std::string &hostname, uint32_t hostPort, int difficulty, storage::E_STORAGE_TYPE storageType) : mLog("Chain")
+    CChain::CChain(const std::string &hostname, uint32_t hostPort, int difficulty, storage::E_STORAGE_TYPE storageType)
+        : CChain(hostname, hostPort, difficulty, storageType, nullptr, 0, std::string()) {}
+
+    CChain::CChain(const std::string& hostname, uint32_t hostPort, int difficulty, storage::E_STORAGE_TYPE storageType,
+                   const uint8_t* registry, uint32_t registrySize, const std::string& administratorPublicKeyPem) : mLog("Chain")
     {
+        if (registry) {
+            mTrustedRegistryAdministrator = CSignedData::normalizePublicKey(administratorPublicKeyPem);
+            mTrustedSigners = std::make_unique<CTrustedSigners>(
+                CTrustedSigners::fromBinary(registry, registrySize, mTrustedRegistryAdministrator));
+        }
+        mStorage = nullptr;
+        mServer = nullptr;
+        mCurrentBlock = nullptr;
+        try {
         mReady = false;
         CLog::open(false);
         mRunning = true;
@@ -26,13 +39,20 @@ namespace blockchain
         mNetPort = hostPort;
         mStorage = storage::createStorage(storageType); // initialize storage
         mServer = new net::CServer(this, mNetPort);
-        CBlock *block = new CBlock(0);
-        mChain.push_back(block); // First block (genesis)
+        auto block = std::make_unique<CBlock>(nullptr);
         block->mine(mDifficulty);
-        mCurrentBlock = block;
+        mChain.push_back(block.get());
+        mCurrentBlock = block.release();
         load();
         mServer->start();
         mReady = true;
+        } catch (...) {
+            delete mServer;
+            if (mStorage) mStorage->dispose();
+            for (auto block : mChain) delete block;
+            mChain.clear();
+            throw;
+        }
     }
 
     CChain::CChain(const std::string &hostname, uint32_t hostPort, bool newChain, const std::string &connectToNode, int difficulty, storage::E_STORAGE_TYPE storageType, uint32_t connectPort) : CChain(hostname, hostPort, difficulty, storageType)
@@ -74,11 +94,12 @@ namespace blockchain
     void CChain::appendToCurrentBlock(uint8_t *data, uint32_t size)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
-        if (!mTrustedSigningPublicKey.empty())
+        if (mTrustedSigners || !mTrustedSigningPublicKey.empty())
         {
             if (mCurrentBlock->getDataSize())
                 throw std::runtime_error("Signed data must be supplied as one complete envelope per block.");
-            if (!CSignedData::fromBinary(data, size).verify(mTrustedSigningPublicKey))
+            auto signedData = CSignedData::fromBinary(data, size);
+            if (!(mTrustedSigners ? mTrustedSigners->verify(signedData) : signedData.verify(mTrustedSigningPublicKey)))
                 throw std::runtime_error("Data signature does not match the trusted signer.");
         }
         mCurrentBlock->appendData(data, size);
@@ -87,6 +108,7 @@ namespace blockchain
     void CChain::nextBlock(bool save, bool distribute)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
+        if (!isValid()) throw std::runtime_error("Existing chain integrity check failed.");
         if (!hasValidSignature(mCurrentBlock))
             throw std::runtime_error("Current block requires a valid trusted signature.");
         mCurrentBlock->calculateHash();
@@ -133,7 +155,8 @@ namespace blockchain
         std::lock_guard<std::recursive_mutex> guard(Mutex);
         mStorage->loadChain(&mChain);
         mCurrentBlock = mChain.back();
-        if (!validateBlocks(mChain) || !mCurrentBlock->isValid() || !mCurrentBlock->isDifficulty(mDifficulty))
+        if (!validateBlocks(mChain) || !mCurrentBlock->isValid() || !mCurrentBlock->isDifficulty(mDifficulty) ||
+            (mTrustedSigners && (mChain.size() > 1 || mCurrentBlock->getDataSize()) && !hasValidSignature(mCurrentBlock)))
             throw std::runtime_error("Invalid stored chain.");
         // A persisted tip is finalized, including a one-block chain.
         if (mCurrentBlock->getDataSize() || mChain.size() > 1)
@@ -287,6 +310,7 @@ namespace blockchain
     bool CChain::acceptBlock(net::CPacket *packet)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
+        if (!isValid()) return false;
         if (!mCurrentBlock || hasHash(packet->mHash, 0) || mCurrentBlock->getDataSize())
             return false;
         auto previous = mCurrentBlock->getPrevBlock();
@@ -313,11 +337,11 @@ namespace blockchain
 
     bool CChain::hasValidSignature(CBlock *block) const
     {
-        if (mTrustedSigningPublicKey.empty())
+        if (!mTrustedSigners && mTrustedSigningPublicKey.empty())
             return true;
         try
         {
-            return block->verifySignedData(mTrustedSigningPublicKey);
+            return mTrustedSigners ? mTrustedSigners->verify(block->getSignedData()) : block->verifySignedData(mTrustedSigningPublicKey);
         }
         catch (const std::exception &)
         {
@@ -328,6 +352,8 @@ namespace blockchain
     void CChain::requireSignedData(const std::string &trustedPublicKeyPem)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
+        if (mTrustedSigners)
+            throw std::runtime_error("Cannot downgrade an administrator-managed signer registry.");
         if (trustedPublicKeyPem.empty())
             throw std::invalid_argument("Trusted public key is required.");
         if (!mTrustedSigningPublicKey.empty())
@@ -345,6 +371,28 @@ namespace blockchain
         if (mCurrentBlock->getDataSize() && !mCurrentBlock->verifySignedData(trustedPublicKeyPem))
             throw std::runtime_error("Current data does not match trusted signer.");
         mTrustedSigningPublicKey = trustedPublicKeyPem;
+    }
+
+    void CChain::requireTrustedSigners(const uint8_t* bytes, uint32_t size, const std::string& administratorPublicKeyPem)
+    {
+        auto admin = CSignedData::normalizePublicKey(administratorPublicKeyPem);
+        auto candidate = std::make_unique<CTrustedSigners>(CTrustedSigners::fromBinary(bytes, size, admin));
+        std::lock_guard<std::recursive_mutex> guard(Mutex);
+        if (mTrustedSigners) {
+            if (mTrustedRegistryAdministrator != admin)
+                throw std::runtime_error("Pinned registry administrator cannot change.");
+            mTrustedSigners->validateSuccessor(*candidate);
+        }
+        for (size_t i = 0; i < mChain.size(); ++i) {
+            bool finalized = i + 1 < mChain.size();
+            if (finalized || mChain[i]->getDataSize()) {
+                if (!candidate->verify(mChain[i]->getSignedData()))
+                    throw std::runtime_error("Existing block is not signed by its registered signer ID/key.");
+            }
+        }
+        mTrustedRegistryAdministrator = std::move(admin);
+        mTrustedSigners = std::move(candidate);
+        mTrustedSigningPublicKey.clear();
     }
 
 }

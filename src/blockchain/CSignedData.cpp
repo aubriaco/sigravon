@@ -112,6 +112,17 @@ namespace blockchain
             EVP_PKEY_CTX_new(key.get(), nullptr), EVP_PKEY_CTX_free);
         require(bool(ctx) && EVP_PKEY_public_check(ctx.get()) == 1, "Invalid P-256 public key.");
     }
+    std::string CSignedData::normalizePublicKey(const std::string& publicKeyPem)
+    {
+        validatePublicKey(publicKeyPem);
+        auto key = loadKey(publicKeyPem, false);
+        Bio output(BIO_new(BIO_s_mem()), BIO_free);
+        require(bool(output) && PEM_write_bio_PUBKEY(output.get(), key.get()) == 1, "Could not encode public key.");
+        char* data = nullptr;
+        auto size = BIO_get_mem_data(output.get(), &data);
+        require(size > 0, "Could not encode public key.");
+        return std::string(data, static_cast<size_t>(size));
+    }
     bool CSignedData::verify(const std::string &trustedPublicKeyPem) const
     {
         auto key = loadKey(trustedPublicKeyPem, false);

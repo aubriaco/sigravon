@@ -172,4 +172,31 @@ extern "C"
             if (block->getDataSize()) std::memcpy(copy.get(), block->getData(), block->getDataSize());
             *size = block->getDataSize(); *result = copy.release(); });
     }
+    int32_t bc_require_trusted_signers(bc_chain* chain, const uint8_t* registry, uint32_t size,
+                                     const char* administrator_public_key_pem)
+    {
+        return protect([&] {
+            require(chain && registry && administrator_public_key_pem, "Chain, registry and administrator key are required.");
+            std::lock_guard<std::mutex> call(chain->calls);
+            chain->value->requireTrustedSigners(registry, size, administrator_public_key_pem);
+        });
+    }
+
+    int32_t bc_create_trusted(const char* host, uint16_t port, int32_t difficulty, int32_t storage,
+                             const uint8_t* registry, uint32_t size, const char* administrator_public_key_pem,
+                             bc_chain** result)
+    {
+        if (result) *result = nullptr;
+        return protect([&] {
+            require(result && host && *host && registry && administrator_public_key_pem,
+                    "Host, registry, administrator and output handle are required.");
+            require(difficulty >= 0 && difficulty <= 32, "Difficulty must be between 0 and 32 bytes.");
+            require(storage == 0 || storage == 1, "Storage must be 0 or 1.");
+            auto handle = std::make_unique<bc_chain>();
+            handle->value = std::make_unique<blockchain::CChain>(host, port, difficulty,
+                static_cast<blockchain::storage::E_STORAGE_TYPE>(storage), registry, size, administrator_public_key_pem);
+            *result = handle.release();
+        });
+    }
+
 }

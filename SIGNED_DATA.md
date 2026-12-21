@@ -1,5 +1,8 @@
 # Binary signed data
 
+For multiple holders on one chain, use the administrator-managed registry and persistent-key workflow in [TRUSTED_SIGNERS.md](TRUSTED_SIGNERS.md). The single-key examples below remain supported.
+
+
 `blockchain::CSignedData` owns a portable binary envelope. `CBlock::setSignedData`
 accepts its pointer and copies the serialized bytes into the block-owned `mData`
 buffer. Neither the C++ class layout nor any pointer value is written to disk.
@@ -131,11 +134,11 @@ bytes. `Commit(SignedData)` and `ReadSignedData` use the binary C ABI; they do n
 use the legacy JSON block snapshot API. That older snapshot method is preserved
 for compatibility.
 
-Run the complete managed example after building the native library:
+Run the managed tool without arguments to see its persistent-key/administrator commands after building the native library:
 
 ```bash
 LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    dotnet run --project dotnet/SignedExample/SignedExample.csproj
+    dotnet run --project dotnet/SignedExample/SignedExample.csproj --
 ```
 
 New C exports: `bc_require_signed_data`, `bc_read_block_data`, `bc_free_data`.
