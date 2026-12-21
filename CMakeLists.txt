@@ -1,29 +1,77 @@
 cmake_minimum_required(VERSION 3.22)
-## Use the variable PROJECT_NAME for changing the target name
-set( PROJECT_NAME "blockchain" )
 
-## Set our project name
-project(${PROJECT_NAME})
+project(blockchain LANGUAGES CXX)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-## Use all the *.cpp files we found under this folder for the project
-FILE(GLOB SRCS "${CMAKE_CURRENT_LIST_DIR}/src/blockchain/*.cpp"
-                "${CMAKE_CURRENT_LIST_DIR}/src/blockchain/storage/*.cpp"
-                "${CMAKE_CURRENT_LIST_DIR}/src/blockchain/net/*.cpp"
-                "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp")
+option(BUILD_SHARED_LIBS "Build shared libraries" ON)
 
-## Define the executable
-add_executable(${PROJECT_NAME} ${SRCS})
+find_package(OpenSSL REQUIRED)
+find_package(Threads REQUIRED)
 
-target_link_libraries(${PROJECT_NAME} ssl crypto pthread)
+# Library sources, excluding the application entry point.
+file(GLOB LIB_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/blockchain/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/blockchain/storage/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/blockchain/net/*.cpp"
+)
 
+# Produces libblockchain.so or libblockchain.a.
+add_library(blockchain_lib ${LIB_SOURCES})
 
+set_target_properties(blockchain_lib PROPERTIES
+    OUTPUT_NAME blockchain
+)
+
+target_include_directories(blockchain_lib PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+
+target_link_libraries(blockchain_lib PUBLIC
+    OpenSSL::SSL
+    OpenSSL::Crypto
+    Threads::Threads
+)
+
+# Application.
+file(GLOB APP_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+)
+
+add_executable(blockchain ${APP_SOURCES})
+target_link_libraries(blockchain PRIVATE blockchain_lib)
+
+# Regression tests.
 include(CTest)
+
 if(BUILD_TESTING)
-    set(TEST_SRCS ${SRCS})
-    list(REMOVE_ITEM TEST_SRCS "${CMAKE_CURRENT_LIST_DIR}/src/main.cpp")
-    add_executable(blockchain_regression tests/regression.cpp ${TEST_SRCS})
-    target_link_libraries(blockchain_regression ssl crypto pthread)
-    add_test(NAME blockchain_regression COMMAND blockchain_regression)
+    add_executable(blockchain_regression
+        tests/regression.cpp
+    )
+
+    target_link_libraries(blockchain_regression PRIVATE
+        blockchain_lib
+    )
+
+    add_test(
+        NAME blockchain_regression
+        COMMAND blockchain_regression
+    )
 endif()
+
+
+include(GNUInstallDirs)
+
+install(TARGETS blockchain blockchain_lib
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/blockchain"
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    FILES_MATCHING
+        PATTERN "*.h"
+        PATTERN "*.hpp"
+)
