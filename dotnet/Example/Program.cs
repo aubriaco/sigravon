@@ -4,7 +4,7 @@
 
 using Solusek.Blockchain;
 
-using var chain = new Blockchain();
+using var chain = new Blockchain("127.0.0.1", 0, 0, StorageType.Local);
 chain.Commit("Hello from C# — Solusek");
 var block = chain.ReadBlock(0);
 if (!chain.IsValid || chain.BlockCount != 2 || !block.IsFinalized || block.GetText() != "Hello from C# — Solusek")

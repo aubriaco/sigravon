@@ -9,9 +9,11 @@ using Solusek.Blockchain;
 // A new in-memory demonstration key. Applications load the holder's existing key
 // from protected storage; never store private keys in CBlock.mData.
 using var owner = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+Console.WriteLine($"Private key (PKCS#8 DER hex): {Convert.ToHexString(owner.ExportPkcs8PrivateKey())}");
+Console.WriteLine($"Public key (SPKI DER hex): {Convert.ToHexString(owner.ExportSubjectPublicKeyInfo())}");
 using var trustedPublicKey = ECDsa.Create();
 trustedPublicKey.ImportFromPem(owner.ExportSubjectPublicKeyInfoPem());
-using var chain = new Blockchain();
+using var chain = new Blockchain("127.0.0.1", 0, 0, StorageType.Local);
 chain.RequireSignedData(owner.ExportSubjectPublicKeyInfoPem());
 var signed = SignedData.Sign(Encoding.UTF8.GetBytes("Readable data — signed by its holder"), "publisher-001", owner);
 chain.Commit(signed);
