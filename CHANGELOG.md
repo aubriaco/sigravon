@@ -23,7 +23,7 @@
 ## C# interop
 
 - Export a C ABI from `libblockchain.so` with opaque chain handles and native error reporting.
-- Add a disposable .NET 8 wrapper usable by .NET 8/10 applications.
+- Add a disposable .NET 10 wrapper.
 - Support committing text/binary payloads, reading copied block snapshots, counting blocks, validation, and stopping.
 - Add safe native string ownership, SafeHandle cleanup, and per-instance managed call serialization.
 - Install the C ABI header and managed source projects alongside existing native install outputs.

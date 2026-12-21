@@ -1,7 +1,7 @@
 # C# / libblockchain interop
 
-The C ABI is compiled into `libblockchain.so`. The managed wrapper targets .NET 8
-and can be referenced from .NET 8 or .NET 10 applications. No NuGet dependencies
+The C ABI is compiled into `libblockchain.so`. The managed wrapper targets .NET 10
+and can be referenced from .NET 10 applications. No NuGet dependencies
 or unsafe C# code are required. The underlying native project remains POSIX/Linux.
 
 ## Build and install

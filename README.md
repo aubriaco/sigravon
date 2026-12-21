@@ -33,7 +33,7 @@ sudo ldconfig
 
 ## C# binding
 
-See [dotnet/README.md](dotnet/README.md) for the C ABI, .NET 8/10 wrapper,
+See [dotnet/README.md](dotnet/README.md) for the C ABI, .NET 10 wrapper,
 installation instructions and runnable C# example.
 
 ## Binary signed payloads
