@@ -1,6 +1,6 @@
-# Project Blockchain
+# Sigravon
 
-Project Blockchain is a C++ library and application for storing readable, digitally signed records in a tamper-evident chain. It supports binary payloads, persistent storage, peer synchronization, and C# integration. Multiple key holders can sign records using ECDSA P-256, with trusted signers authorized through an administrator-signed binary registry. Hash links and signature verification detect changes to stored records; detecting deletion or rollback additionally requires an independently protected checkpoint.
+Sigravon is a blockchain C++ library and application for storing readable, digitally signed records in a tamper-evident chain. It supports binary payloads, persistent storage, peer synchronization, and C# integration. Multiple key holders can sign records using ECDSA P-256, with trusted signers authorized through an administrator-signed binary registry. Hash links and signature verification detect changes to stored records; detecting deletion or rollback additionally requires an independently protected checkpoint.
 
 ## Build and regression checks
 
