@@ -6,13 +6,30 @@ Sigravon is a blockchain C++ library and application for storing readable, digit
 
 Requires Linux/POSIX, a C++17 compiler, OpenSSL development headers, and pthreads.
 
-```sh
-cmake -S . -B build
+### Install Dependencies
+
+Debian 13
+
+```bash
+sudo apt install libssl-dev
+```
+
+### Build
+
+```bash
+cmake -S . -B build -DBUILD_SHARED_LIBS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
 Without CMake, run `./tests/run.sh`.
+
+### Install
+
+```bash
+sudo cmake --install build
+sudo ldconfig
+```
 
 ## C# binding
 
