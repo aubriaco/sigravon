@@ -1,12 +1,6 @@
 # Project Blockchain
 
-This project is for SolusekTV youtube videos found at:
-
-Channel:
-<https://www.youtube.com/@SolusekTV>
-
-Playlist:
-<https://www.youtube.com/playlist?list=PLLqlAuRkTHYwsZR8yNOTZFzacp2EPmOtt>
+Project Blockchain is a C++ library and application for storing readable, digitally signed records in a tamper-evident chain. It supports binary payloads, persistent storage, peer synchronization, and C# integration. Multiple key holders can sign records using ECDSA P-256, with trusted signers authorized through an administrator-signed binary registry. Hash links and signature verification detect changes to stored records; detecting deletion or rollback additionally requires an independently protected checkpoint.
 
 ## Build and regression checks
 
@@ -32,3 +26,10 @@ See [SIGNED_DATA.md](SIGNED_DATA.md) for `CSignedData`, P-256 keys, signed-only 
 ## Administrator-managed multiple signers
 
 See [TRUSTED_SIGNERS.md](TRUSTED_SIGNERS.md) for the signed registry, persistent keys, two-holder setup, integrity limits, and the `Blockchain.OpenTrusted` API.
+
+## Credits
+
+Created by **Alessandro Ubriaco**.
+
+- [alessandroubriaco.com](https://alessandroubriaco.com/)
+- [solusek.com](https://solusek.com/)
