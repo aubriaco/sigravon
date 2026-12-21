@@ -19,3 +19,8 @@ ctest --test-dir build --output-on-failure
 ```
 
 Without CMake, run `./tests/run.sh`.
+
+## C# binding
+
+See [dotnet/README.md](dotnet/README.md) for the C ABI, .NET 8/10 wrapper,
+installation instructions and runnable C# example.

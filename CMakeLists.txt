@@ -19,6 +19,7 @@ file(GLOB LIB_SOURCES CONFIGURE_DEPENDS
 
 # Produces libblockchain.so or libblockchain.a.
 add_library(blockchain_lib ${LIB_SOURCES})
+target_compile_definitions(blockchain_lib PRIVATE BLOCKCHAIN_BUILDING_LIBRARY)
 
 set_target_properties(blockchain_lib PROPERTIES
     OUTPUT_NAME blockchain
@@ -54,6 +55,10 @@ if(BUILD_TESTING)
         blockchain_lib
     )
 
+    add_executable(blockchain_c_interop tests/c_interop.cpp)
+    target_link_libraries(blockchain_c_interop PRIVATE blockchain_lib)
+    add_test(NAME blockchain_c_interop COMMAND blockchain_c_interop)
+
     add_test(
         NAME blockchain_regression
         COMMAND blockchain_regression
@@ -74,4 +79,9 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/blockchain"
     FILES_MATCHING
         PATTERN "*.h"
         PATTERN "*.hpp"
+)
+
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/dotnet/"
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/blockchain/dotnet
+    PATTERN "bin" EXCLUDE PATTERN "obj" EXCLUDE
 )
