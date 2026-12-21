@@ -74,12 +74,21 @@ namespace blockchain
     void CChain::appendToCurrentBlock(uint8_t *data, uint32_t size)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
+        if (!mTrustedSigningPublicKey.empty())
+        {
+            if (mCurrentBlock->getDataSize())
+                throw std::runtime_error("Signed data must be supplied as one complete envelope per block.");
+            if (!CSignedData::fromBinary(data, size).verify(mTrustedSigningPublicKey))
+                throw std::runtime_error("Data signature does not match the trusted signer.");
+        }
         mCurrentBlock->appendData(data, size);
     }
 
     void CChain::nextBlock(bool save, bool distribute)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
+        if (!hasValidSignature(mCurrentBlock))
+            throw std::runtime_error("Current block requires a valid trusted signature.");
         mCurrentBlock->calculateHash();
         mCurrentBlock->mine(mDifficulty);
         if (save)
@@ -257,7 +266,7 @@ namespace blockchain
             else if (block->hasPrevHash())
                 return false;
             // The last block is the mutable working block; all finalized blocks must pass both checks.
-            if (i + 1 < blocks.size() && (!block->isValid() || !block->isDifficulty(mDifficulty)))
+            if (i + 1 < blocks.size() && (!block->isValid() || !block->isDifficulty(mDifficulty) || !hasValidSignature(block)))
                 return false;
             previous = block;
         }
@@ -287,7 +296,7 @@ namespace blockchain
         block->setCreatedTS(packet->mCreatedTS);
         block->setNonce(packet->mNonce);
         block->appendData(packet->mData, packet->mDataSize);
-        if (!block->isValid() || !block->isDifficulty(mDifficulty))
+        if (!block->isValid() || !block->isDifficulty(mDifficulty) || !hasValidSignature(block.get()))
             return false;
         delete mCurrentBlock;
         mChain.pop_back();
@@ -300,6 +309,42 @@ namespace blockchain
         mChain.push_back(mCurrentBlock);
         distributeBlock(finalized);
         return true;
+    }
+
+    bool CChain::hasValidSignature(CBlock *block) const
+    {
+        if (mTrustedSigningPublicKey.empty())
+            return true;
+        try
+        {
+            return block->verifySignedData(mTrustedSigningPublicKey);
+        }
+        catch (const std::exception &)
+        {
+            return false;
+        }
+    }
+
+    void CChain::requireSignedData(const std::string &trustedPublicKeyPem)
+    {
+        std::lock_guard<std::recursive_mutex> guard(Mutex);
+        if (trustedPublicKeyPem.empty())
+            throw std::invalid_argument("Trusted public key is required.");
+        if (!mTrustedSigningPublicKey.empty())
+        {
+            if (mTrustedSigningPublicKey == trustedPublicKeyPem)
+                return;
+            throw std::runtime_error("Trusted signer policy is already pinned.");
+        }
+        CSignedData::validatePublicKey(trustedPublicKeyPem);
+        for (size_t i = 0; i + 1 < mChain.size(); ++i)
+        {
+            if (!mChain[i]->verifySignedData(trustedPublicKeyPem))
+                throw std::runtime_error("Existing finalized block does not match trusted signer.");
+        }
+        if (mCurrentBlock->getDataSize() && !mCurrentBlock->verifySignedData(trustedPublicKeyPem))
+            throw std::runtime_error("Current data does not match trusted signer.");
+        mTrustedSigningPublicKey = trustedPublicKeyPem;
     }
 
 }

@@ -36,9 +36,13 @@ namespace blockchain
         std::atomic<bool> mStopped;
         std::atomic<bool> mReady;
         CLog mLog;
+        std::string mTrustedSigningPublicKey;
+        bool hasValidSignature(CBlock *block) const;
 
     public:
         std::recursive_mutex Mutex;
+        // Optional pinned signer policy for all finalized data. Cannot be disabled or changed.
+        void requireSignedData(const std::string &trustedPublicKeyPem);
         bool acceptBlock(net::CPacket *packet);
         bool validateBlocks(const std::vector<CBlock *> &blocks);
         void replaceChain(std::vector<CBlock *> &blocks);

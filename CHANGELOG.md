@@ -1,3 +1,13 @@
+## Binary signed payloads
+
+- Add `CSignedData` with a versioned, big-endian binary envelope and readable payload.
+- Sign and verify with OpenSSL EVP ECDSA P-256 / SHA-256, keeping private keys out of blocks.
+- Add `CBlock::setSignedData`, `getSignedData`, and `verifySignedData`; serialize bytes rather than pointer values.
+- Add an optional pinned signer policy covering finalized blocks, local commits, peer acceptance, synchronization, and existing finalized data.
+- Add binary block reads to the C ABI and signed-data support to the C# wrapper, with no JSON on the signed path.
+- Add a managed signed example, native tests, binary format documentation, and key-generation instructions.
+- Require OpenSSL 3.0 or newer.
+
 ## C# interop
 
 - Export a C ABI from `libblockchain.so` with opaque chain handles and native error reporting.

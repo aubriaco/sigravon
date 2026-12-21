@@ -1,3 +1,7 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) by Solusek Systems. All rights reserved.
+ *--------------------------------------------------------------------------------------------*/
+
 /* C ABI for libblockchain. Strings are UTF-8. */
 #ifndef BLOCKCHAIN_C_H
 #define BLOCKCHAIN_C_H
@@ -25,6 +29,12 @@ extern "C"
     BC_API int32_t bc_destroy(bc_chain *chain);
     BC_API int32_t bc_stop(bc_chain *chain);
     BC_API int32_t bc_commit(bc_chain *chain, const uint8_t *data, uint32_t size);
+    /* Pins the trusted P-256 public key for all finalized data on this instance.
+     * Call before commits/connections and on every restart. Cannot change or disable. */
+    BC_API int32_t bc_require_signed_data(bc_chain *chain, const char *public_key_pem);
+    /* Allocate an exact binary copy of mData. No JSON; free with bc_free_data. */
+    BC_API int32_t bc_read_block_data(bc_chain *chain, uint64_t index, uint8_t **result, uint32_t *size);
+    BC_API void bc_free_data(uint8_t *data);
     /* Includes the final mutable working block. */
     BC_API int32_t bc_block_count(bc_chain *chain, uint64_t *result);
     /* Checks finalized blocks and links, matching CChain::isValid semantics. */

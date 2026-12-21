@@ -1,3 +1,7 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) by Solusek Systems. All rights reserved.
+ *--------------------------------------------------------------------------------------------*/
+
 #include "blockchain/blockchain_c.h"
 #include <cassert>
 #include <cstring>

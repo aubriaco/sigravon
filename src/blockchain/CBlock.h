@@ -9,6 +9,7 @@
 #ifndef __C_BLOCK_INCLUDED__
 #define __C_BLOCK_INCLUDED__
 #include "CLog.h"
+#include "CSignedData.h"
 #include <string>
 #include <openssl/sha.h>
 #include <sys/time.h>
@@ -55,6 +56,10 @@ namespace blockchain
         uint8_t *getData();                                //
         void setAllocatedData(uint8_t *data, uint32_t sz); //
 
+        // Copies serialized bytes into block-owned mData; the object pointer is not persisted.
+        void setSignedData(const CSignedData *data);
+        CSignedData getSignedData() const;
+        bool verifySignedData(const std::string &trustedPublicKeyPem) const;
         bool isValid();
     };
 

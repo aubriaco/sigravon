@@ -1,3 +1,7 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) by Solusek Systems. All rights reserved.
+ *--------------------------------------------------------------------------------------------*/
+
 #include "blockchain_c.h"
 #include "CChain.h"
 #include <cstdio>
@@ -140,5 +144,32 @@ extern "C"
         auto copy = std::make_unique<char[]>(text.size() + 1);
         std::memcpy(copy.get(), text.c_str(), text.size() + 1);
         *result = copy.release(); });
+    }
+    int32_t bc_require_signed_data(bc_chain *chain, const char *public_key_pem)
+    {
+        return protect([&]
+                       {
+            require(chain && public_key_pem, "Chain and trusted public key are required.");
+            std::lock_guard<std::mutex> call(chain->calls);
+            chain->value->requireSignedData(public_key_pem); });
+    }
+    void bc_free_data(uint8_t *data) { delete[] data; }
+    int32_t bc_read_block_data(bc_chain *chain, uint64_t index, uint8_t **result, uint32_t *size)
+    {
+        if (result)
+            *result = nullptr;
+        if (size)
+            *size = 0;
+        return protect([&]
+                       {
+            require(chain && result && size, "Chain and output pointers are required.");
+            std::lock_guard<std::mutex> call(chain->calls);
+            std::lock_guard<std::recursive_mutex> lock(chain->value->Mutex);
+            const auto& blocks = *chain->value->getChainPtr();
+            require(index < blocks.size(), "Block index is out of range.");
+            auto block = blocks[static_cast<size_t>(index)];
+            auto copy = std::make_unique<uint8_t[]>(block->getDataSize());
+            if (block->getDataSize()) std::memcpy(copy.get(), block->getData(), block->getDataSize());
+            *size = block->getDataSize(); *result = copy.release(); });
     }
 }

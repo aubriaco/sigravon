@@ -24,3 +24,7 @@ Without CMake, run `./tests/run.sh`.
 
 See [dotnet/README.md](dotnet/README.md) for the C ABI, .NET 8/10 wrapper,
 installation instructions and runnable C# example.
+
+## Binary signed payloads
+
+See [SIGNED_DATA.md](SIGNED_DATA.md) for `CSignedData`, P-256 keys, signed-only chain policy, and the binary C# API.

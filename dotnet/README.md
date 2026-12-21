@@ -101,3 +101,7 @@ The example additionally checks managed deserialization, UTF-8 round-tripping,
 error translation and disposal. Native ABI checks and existing regression tests
 were run for this change. The managed example requires a local .NET SDK to run;
 it was not compiled in the preparation environment.
+
+## Binary signed data
+
+See [../SIGNED_DATA.md](../SIGNED_DATA.md) and `SignedExample` for `SignedData.Sign`, `RequireSignedData`, `Commit(SignedData)`, and `ReadSignedData`. This path uses binary data without JSON.

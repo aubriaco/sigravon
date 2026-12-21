@@ -229,6 +229,25 @@ namespace blockchain
         mDataSize = sz;
     }
 
+    void CBlock::setSignedData(const CSignedData *data)
+    {
+        if (!data)
+            throw std::invalid_argument("Signed data pointer is null.");
+        auto copy = new uint8_t[data->getSize()];
+        memcpy(copy, data->getData(), data->getSize());
+        setAllocatedData(copy, data->getSize());
+    }
+
+    CSignedData CBlock::getSignedData() const
+    {
+        return CSignedData::fromBinary(mData, mDataSize);
+    }
+
+    bool CBlock::verifySignedData(const std::string &trustedPublicKeyPem) const
+    {
+        return getSignedData().verify(trustedPublicKeyPem);
+    }
+
     bool CBlock::isValid()
     {
         uint8_t hash[SHA256_DIGEST_LENGTH];

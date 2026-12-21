@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(BUILD_SHARED_LIBS "Build shared libraries" ON)
 
-find_package(OpenSSL REQUIRED)
+find_package(OpenSSL 3.0 REQUIRED)
 find_package(Threads REQUIRED)
 
 # Library sources, excluding the application entry point.
@@ -55,6 +55,10 @@ if(BUILD_TESTING)
         blockchain_lib
     )
 
+    add_executable(blockchain_signed_data tests/signed_data.cpp)
+    target_link_libraries(blockchain_signed_data PRIVATE blockchain_lib)
+    add_test(NAME blockchain_signed_data COMMAND blockchain_signed_data)
+
     add_executable(blockchain_c_interop tests/c_interop.cpp)
     target_link_libraries(blockchain_c_interop PRIVATE blockchain_lib)
     add_test(NAME blockchain_c_interop COMMAND blockchain_c_interop)
@@ -84,4 +88,8 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/blockchain"
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/dotnet/"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/blockchain/dotnet
     PATTERN "bin" EXCLUDE PATTERN "obj" EXCLUDE
+)
+
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/SIGNED_DATA.md"
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/blockchain
 )

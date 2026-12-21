@@ -1,3 +1,7 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) by Solusek Systems. All rights reserved.
+ *--------------------------------------------------------------------------------------------*/
+
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -54,6 +58,36 @@ public sealed class Blockchain : IDisposable
         Commit(Encoding.UTF8.GetBytes(text));
     }
 
+    public void RequireSignedData(string trustedPublicKeyPem)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(trustedPublicKeyPem);
+        lock (sync) { ThrowIfDisposed(); Check(Native.RequireSignedData(handle, trustedPublicKeyPem)); }
+    }
+
+    public void Commit(SignedData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        Commit(data.ToBinary());
+    }
+
+    public byte[] ReadBlockData(ulong index)
+    {
+        lock (sync)
+        {
+            ThrowIfDisposed();
+            Check(Native.ReadBlockData(handle, index, out var pointer, out var size));
+            try
+            {
+                byte[] result = new byte[checked((int)size)];
+                if (result.Length > 0) Marshal.Copy(pointer, result, 0, result.Length);
+                return result;
+            }
+            finally { Native.FreeData(pointer); }
+        }
+    }
+
+    public SignedData ReadSignedData(ulong index) => SignedData.FromBinary(ReadBlockData(index));
+
     public BlockSnapshot ReadBlock(ulong index)
     {
         lock (sync)
@@ -96,6 +130,12 @@ public sealed class Blockchain : IDisposable
 
     private static class Native
     {
+        [DllImport(Library, EntryPoint = "bc_require_signed_data", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int RequireSignedData(ChainHandle chain, [MarshalAs(UnmanagedType.LPUTF8Str)] string publicKeyPem);
+        [DllImport(Library, EntryPoint = "bc_read_block_data", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ReadBlockData(ChainHandle chain, ulong index, out IntPtr result, out uint size);
+        [DllImport(Library, EntryPoint = "bc_free_data", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void FreeData(IntPtr data);
         private const string Library = "blockchain"; // Resolves libblockchain.so on Linux.
         [DllImport(Library, EntryPoint = "bc_create", CallingConvention = CallingConvention.Cdecl)]
         internal static extern int Create([MarshalAs(UnmanagedType.LPUTF8Str)] string host, ushort port, int difficulty, int storage, out IntPtr result);
