@@ -1,11 +1,11 @@
 /*
  * Copyright 2023-2024 Alessandro Ubriaco. All Rights Reserved.
- * 
+ *
  * Licensed under the Apache License 2.0 (the "License").
  * You may not use this file except in the compliance with the License.
  * You may obtain a copy of the license in the file LICENSE.txt
  * in the source distribution.
-*/
+ */
 #ifndef __C_CLIENT_INCLUDED__
 #define __C_CLIENT_INCLUDED__
 #include "INet.h"
@@ -21,7 +21,6 @@
 #include <mutex>
 #include <atomic>
 
-
 namespace blockchain
 {
     namespace net
@@ -29,7 +28,7 @@ namespace blockchain
         class CClient : protected INet
         {
         private:
-            void* mChain;
+            void *mChain;
             uint32_t mPort;
             std::atomic<bool> mRunning;
             std::atomic<bool> mStopped;
@@ -44,22 +43,24 @@ namespace blockchain
 
             std::queue<CPacket> mQueue;
             std::mutex mQueueMutex;
+
         protected:
             void startWorker();
-            static void* static_worker(void* param);
+            static void *static_worker(void *param);
             void worker();
 
             // Process packet response
-            void processPacket(CPacket* packet, EMessageType responseTo);
+            void processPacket(CPacket *packet, EMessageType responseTo);
 
             // Initialize client
             void init();
+
         public:
-            CClient(void* chain, const std::string& host, uint32_t port, bool child);
+            CClient(void *chain, const std::string &host, uint32_t port, bool child);
             ~CClient();
             void start();
             void stop();
-            void sendBlock(CBlock* block);
+            void sendBlock(CBlock *block);
             std::string getHost() { return mHost; }
             uint32_t getPort() { return mPort; }
             bool isStopped() { return mStopped; }

@@ -46,8 +46,10 @@ namespace blockchain
         CClient::~CClient()
         {
             stop();
-            if (mWorkerThread) pthread_join(mWorkerThread, nullptr);
-            if (mSocket > 0) close(mSocket);
+            if (mWorkerThread)
+                pthread_join(mWorkerThread, nullptr);
+            if (mSocket > 0)
+                close(mSocket);
         }
 
         void CClient::start()
@@ -141,7 +143,7 @@ namespace blockchain
                         init();
                         initialized = true;
                     }
-                    if(!mReady)
+                    if (!mReady)
                         mReady = true;
 
                     // Process queue
@@ -150,15 +152,16 @@ namespace blockchain
                         CPacket next;
                         {
                             std::lock_guard<std::mutex> guard(mQueueMutex);
-                            if (mQueue.empty()) break;
-                            next = mQueue.front(); mQueue.pop();
+                            if (mQueue.empty())
+                                break;
+                            next = mQueue.front();
+                            mQueue.pop();
                         }
                         sendPacket(&next);
                         next.destroyData();
                         gotPacket = recvPacket();
                         processPacket(&gotPacket, next.mMessageType);
                         gotPacket.destroyData();
-
                     }
 
                     usleep(50000);
@@ -166,7 +169,7 @@ namespace blockchain
 
                 gotPacket.destroyData();
             }
-            catch (const std::exception& e)
+            catch (const std::exception &e)
             {
                 mLog.errorLine(std::string("Error: ") + e.what());
             }
@@ -174,7 +177,6 @@ namespace blockchain
             // The owner closes the descriptor after joining the worker.
             mLog.writeLine("Closed.");
             mStopped = true;
-
         }
 
         void CClient::init()
@@ -193,16 +195,22 @@ namespace blockchain
             if (gotPacket.mMessageType != EMT_CHAIN_INFO)
                 throw std::runtime_error("Sync error: expected chain info.");
             gotPacket = recvPacket();
-            if (gotPacket.mMessageType == EMT_ACK) return; // Unchanged chain.
-            std::vector<CBlock*> blocks;
-            try {
-                while (gotPacket.mMessageType == EMT_WRITE_BLOCK) {
+            if (gotPacket.mMessageType == EMT_ACK)
+                return; // Unchanged chain.
+            std::vector<CBlock *> blocks;
+            try
+            {
+                while (gotPacket.mMessageType == EMT_WRITE_BLOCK)
+                {
                     std::unique_ptr<CBlock> block(new CBlock(nullptr, gotPacket.mHash));
                     block->setPrevHash(gotPacket.mPrevHash);
-                    block->setCreatedTS(gotPacket.mCreatedTS); block->setNonce(gotPacket.mNonce);
+                    block->setCreatedTS(gotPacket.mCreatedTS);
+                    block->setNonce(gotPacket.mNonce);
                     block->appendData(gotPacket.mData, gotPacket.mDataSize);
-                    if (!block->isValid()) throw std::runtime_error("Invalid received block hash.");
-                    if (!blocks.empty()) {
+                    if (!block->isValid())
+                        throw std::runtime_error("Invalid received block hash.");
+                    if (!blocks.empty())
+                    {
                         if (memcmp(blocks.front()->getPrevHash(), block->getHash(), SHA256_DIGEST_LENGTH))
                             throw std::runtime_error("Invalid received chain link.");
                         blocks.front()->setPrevBlock(block.get());
@@ -210,10 +218,14 @@ namespace blockchain
                     blocks.insert(blocks.begin(), block.release());
                     gotPacket = recvPacket();
                 }
-                if (gotPacket.mMessageType != EMT_ACK || blocks.empty()) throw std::runtime_error("Incomplete sync.");
+                if (gotPacket.mMessageType != EMT_ACK || blocks.empty())
+                    throw std::runtime_error("Incomplete sync.");
                 PCHAIN->replaceChain(blocks);
-            } catch (...) {
-                for (auto block : blocks) delete block;
+            }
+            catch (...)
+            {
+                for (auto block : blocks)
+                    delete block;
                 throw;
             }
         }
@@ -231,13 +243,13 @@ namespace blockchain
                     mPingConfirm = true;
                 }
             }
-            
+
             // Response when packet was distributed
             else if (responseTo == EMT_WRITE_BLOCK)
             {
                 if (packet->mMessageType == EMT_ACK)
                     mLog.writeLine("Client " + mHost + ": responded with ACK.");
-                else if(packet->mMessageType == EMT_ERR)
+                else if (packet->mMessageType == EMT_ERR)
                     mLog.writeLine("Client " + mHost + ": responded with ERR.");
             }
         }
@@ -245,7 +257,8 @@ namespace blockchain
         void CClient::stop()
         {
             mRunning = false;
-            if (mSocket > 0) shutdown(mSocket, SHUT_RDWR);
+            if (mSocket > 0)
+                shutdown(mSocket, SHUT_RDWR);
         }
 
         // Send distribute block

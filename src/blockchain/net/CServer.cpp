@@ -70,12 +70,20 @@ namespace blockchain
         void CServer::stop()
         {
             mRunning = false;
-            if (mListenerSocket > 0) shutdown(mListenerSocket, SHUT_RDWR);
-            if (mWorkerThread) { pthread_join(mWorkerThread, nullptr); mWorkerThread = 0; }
-            for (auto pkg : mSocketPackages) shutdown(pkg->mSocket, SHUT_RDWR);
-            for (auto pkg : mSocketPackages) {
+            if (mListenerSocket > 0)
+                shutdown(mListenerSocket, SHUT_RDWR);
+            if (mWorkerThread)
+            {
+                pthread_join(mWorkerThread, nullptr);
+                mWorkerThread = 0;
+            }
+            for (auto pkg : mSocketPackages)
+                shutdown(pkg->mSocket, SHUT_RDWR);
+            for (auto pkg : mSocketPackages)
+            {
                 pthread_join(pkg->mThread, nullptr);
-                close(pkg->mSocket); delete pkg;
+                close(pkg->mSocket);
+                delete pkg;
             }
             mSocketPackages.clear();
         }
@@ -119,7 +127,7 @@ namespace blockchain
                     startClient(clientSocket);
                 }
             }
-            catch (const std::exception& e)
+            catch (const std::exception &e)
             {
                 mLog.errorLine(std::string("Error: ") + e.what());
             }
@@ -223,12 +231,11 @@ namespace blockchain
                     gotPacket.destroyData();
                 }
             }
-            catch (const std::exception& e)
+            catch (const std::exception &e)
             {
                 mLog.errorLine(std::string("Node Error: ") + e.what());
             }
             shutdown(pkg->mSocket, SHUT_RDWR);
-
         }
 
         void CServer::processPacket(CSocketPackage *pkg, CPacket *packet, bool *pingConfirm)
@@ -289,9 +296,7 @@ namespace blockchain
                     respPacket.mMessageType = EMT_ACK;
                     pkg->sendPacket(&respPacket);
                 }
-                
             }
-            
 
             // Distribute new block
             else if (packet->mMessageType == EMT_WRITE_BLOCK)
@@ -299,7 +304,6 @@ namespace blockchain
                 CPacket response;
                 response.mMessageType = PCHAIN->acceptBlock(packet) ? EMT_ACK : EMT_ERR;
                 pkg->sendPacket(&response);
-
             }
 
             // Error unknown packet

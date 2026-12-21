@@ -1,11 +1,11 @@
 /*
  * Copyright 2023-2024 Alessandro Ubriaco. All Rights Reserved.
- * 
+ *
  * Licensed under the Apache License 2.0 (the "License").
  * You may not use this file except in the compliance with the License.
  * You may obtain a copy of the license in the file LICENSE.txt
  * in the source distribution.
-*/
+ */
 #include "CLog.h"
 #include <time.h>
 
@@ -14,14 +14,14 @@ namespace blockchain
     bool CLog::sUseFiles = false;
     bool CLog::sFilesOpen = false;
 
-    CLog::CLog(const std::string& moduleName)
+    CLog::CLog(const std::string &moduleName)
     {
         mModuleName = moduleName;
     }
 
     CLog::~CLog() {}
 
-    void CLog::writeLine(const std::string& str)
+    void CLog::writeLine(const std::string &str)
     {
         time_t rawtime;
         struct tm timeinfo;
@@ -33,7 +33,7 @@ namespace blockchain
         fprintf(stdout, "[%s] (%s) %s\n", timestamp, mModuleName.c_str(), str.c_str());
     }
 
-    void CLog::errorLine(const std::string& str)
+    void CLog::errorLine(const std::string &str)
     {
         time_t rawtime;
         struct tm timeinfo;
@@ -47,10 +47,10 @@ namespace blockchain
 
     void CLog::open(bool useFiles)
     {
-        if(sFilesOpen)
+        if (sFilesOpen)
             return;
         sUseFiles = useFiles;
-        if(sUseFiles)
+        if (sUseFiles)
         {
             freopen("output.log", "a", stdout);
             freopen("error.log", "a", stderr);
@@ -60,7 +60,7 @@ namespace blockchain
 
     void CLog::close()
     {
-        if(sUseFiles)
+        if (sUseFiles)
         {
             fclose(stdout);
             fclose(stderr);

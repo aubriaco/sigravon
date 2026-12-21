@@ -1,11 +1,11 @@
 /*
  * Copyright 2023-2024 Alessandro Ubriaco. All Rights Reserved.
- * 
+ *
  * Licensed under the Apache License 2.0 (the "License").
  * You may not use this file except in the compliance with the License.
  * You may obtain a copy of the license in the file LICENSE.txt
  * in the source distribution.
-*/
+ */
 #include "CBlock.h"
 #include <stdio.h>
 #include <string.h>
@@ -16,44 +16,44 @@
 namespace blockchain
 {
 
-    CBlock::CBlock(CBlock* prevBlock, const uint8_t* hash) : mLog("Block")
+    CBlock::CBlock(CBlock *prevBlock, const uint8_t *hash) : mLog("Block")
     {
         mPrevBlock = prevBlock;
-        if(hash)
+        if (hash)
             memcpy(mHash, hash, SHA256_DIGEST_LENGTH);
         else
-            memset(mHash, 0, SHA256_DIGEST_LENGTH);     // mHash nulls 
-        if(mPrevBlock)
-            memcpy(mPrevHash, mPrevBlock->getHash(), SHA256_DIGEST_LENGTH);   // Copy previous block hash to current objects previous block hash
+            memset(mHash, 0, SHA256_DIGEST_LENGTH); // mHash nulls
+        if (mPrevBlock)
+            memcpy(mPrevHash, mPrevBlock->getHash(), SHA256_DIGEST_LENGTH); // Copy previous block hash to current objects previous block hash
         else
             memset(mPrevHash, 0, SHA256_DIGEST_LENGTH); // mPrevHash to nulls
-        mCreatedTS = time(0); // Set creation timestamp
+        mCreatedTS = time(0);                           // Set creation timestamp
         mNonce = 0;
         mDataSize = 0;
         mData = 0;
-        if(!hash)
+        if (!hash)
             calculateHash();
     }
 
     CBlock::~CBlock()
     {
-        if(mData)
+        if (mData)
             delete[] mData;
     }
 
-    void CBlock::calculateHash(uint8_t* ret)
+    void CBlock::calculateHash(uint8_t *ret)
     {
         uint32_t sz = (SHA256_DIGEST_LENGTH * sizeof(uint8_t)) + sizeof(time_t) + mDataSize + sizeof(uint32_t);
-                    // mPrevHash                               mCreatedTS       mData       mNonce
+        // mPrevHash                               mCreatedTS       mData       mNonce
 
-        uint8_t* buf = new uint8_t[sz];
-        uint8_t* ptr = buf;         // ptr is just a cursor
+        uint8_t *buf = new uint8_t[sz];
+        uint8_t *ptr = buf; // ptr is just a cursor
 
         memcpy(ptr, mPrevHash, SHA256_DIGEST_LENGTH * sizeof(uint8_t));
         ptr += SHA256_DIGEST_LENGTH * sizeof(uint8_t);
         memcpy(ptr, &mCreatedTS, sizeof(time_t));
         ptr += sizeof(time_t);
-        if(mDataSize != 0)
+        if (mDataSize != 0)
         {
             memcpy(ptr, mData, mDataSize);
             ptr += mDataSize;
@@ -65,7 +65,7 @@ namespace blockchain
         SHA256_CTX sha256;
         SHA256_Init(&sha256);
         SHA256_Update(&sha256, buf, sz);
-        if(ret)
+        if (ret)
             SHA256_Final(ret, &sha256);
         else
             SHA256_Final(mHash, &sha256);
@@ -73,8 +73,7 @@ namespace blockchain
         delete[] buf;
     }
 
-
-    uint8_t* CBlock::getHash()
+    uint8_t *CBlock::getHash()
     {
         return mHash;
     }
@@ -83,9 +82,9 @@ namespace blockchain
     std::string CBlock::getHashStr()
     {
         char buf[SHA256_DIGEST_LENGTH * 2 + 1];
-        char* ptr = buf;
+        char *ptr = buf;
         memset(buf, 0, SHA256_DIGEST_LENGTH);
-        for(uint32_t n = 0; n < SHA256_DIGEST_LENGTH; n++)
+        for (uint32_t n = 0; n < SHA256_DIGEST_LENGTH; n++)
         {
             sprintf(ptr, "%02x", mHash[n]);
             ptr += 2;
@@ -95,19 +94,20 @@ namespace blockchain
     }
 
     // pointer to the previous block
-    CBlock* CBlock::getPrevBlock()
+    CBlock *CBlock::getPrevBlock()
     {
         return mPrevBlock;
     }
 
-    void CBlock::appendData(uint8_t* data, uint32_t size)
+    void CBlock::appendData(uint8_t *data, uint32_t size)
     {
         if (size > 16 * 1024 * 1024 || mDataSize > 16 * 1024 * 1024 - size)
             throw std::runtime_error("Block exceeds 16 MiB limit.");
-        if (!size) return;
-        uint8_t* newData = new uint8_t[mDataSize + size];
-        uint8_t* ptr = newData;
-        if(mDataSize != 0)
+        if (!size)
+            return;
+        uint8_t *newData = new uint8_t[mDataSize + size];
+        uint8_t *ptr = newData;
+        if (mDataSize != 0)
         {
             memcpy(ptr, mData, mDataSize);
             ptr += mDataSize;
@@ -122,10 +122,10 @@ namespace blockchain
     {
         if (difficulty < 0 || difficulty > SHA256_DIGEST_LENGTH)
             throw std::runtime_error("Invalid difficulty.");
-        for(int n = 0; n < difficulty; n++)
+        for (int n = 0; n < difficulty; n++)
         {
-            if(mHash[n] != 0)
-                return false;   
+            if (mHash[n] != 0)
+                return false;
         }
         return true;
     }
@@ -133,12 +133,12 @@ namespace blockchain
     void CBlock::mine(int difficulty)
     {
         calculateHash();
-        while(!isDifficulty(difficulty))
+        while (!isDifficulty(difficulty))
         {
             mNonce++;
             calculateHash();
             usleep(10);
-        }        
+        }
     }
 
     uint32_t CBlock::getNonce()
@@ -148,9 +148,9 @@ namespace blockchain
 
     bool CBlock::hasHash()
     {
-        for(uint32_t n = 0; n < SHA256_DIGEST_LENGTH; n++)
+        for (uint32_t n = 0; n < SHA256_DIGEST_LENGTH; n++)
         {
-            if(mHash[n] != 0)
+            if (mHash[n] != 0)
                 return true;
         }
         return false;
@@ -158,15 +158,15 @@ namespace blockchain
 
     bool CBlock::hasPrevHash()
     {
-        for(uint32_t n = 0; n < SHA256_DIGEST_LENGTH; n++)
+        for (uint32_t n = 0; n < SHA256_DIGEST_LENGTH; n++)
         {
-            if(mPrevHash[n] != 0)
+            if (mPrevHash[n] != 0)
                 return true;
         }
         return false;
     }
 
-    uint8_t* CBlock::getPrevHash()
+    uint8_t *CBlock::getPrevHash()
     {
         return mPrevHash;
     }
@@ -174,9 +174,9 @@ namespace blockchain
     std::string CBlock::getPrevHashStr()
     {
         char buf[SHA256_DIGEST_LENGTH * 2 + 1];
-        char* ptr = buf;
+        char *ptr = buf;
         memset(buf, 0, SHA256_DIGEST_LENGTH);
-        for(uint32_t n = 0; n < SHA256_DIGEST_LENGTH; n++)
+        for (uint32_t n = 0; n < SHA256_DIGEST_LENGTH; n++)
         {
             sprintf(ptr, "%02x", mPrevHash[n]);
             ptr += 2;
@@ -185,12 +185,12 @@ namespace blockchain
         return std::string(buf);
     }
 
-    void CBlock::setPrevHash(const uint8_t* prevHash)
+    void CBlock::setPrevHash(const uint8_t *prevHash)
     {
         memcpy(mPrevHash, prevHash, SHA256_DIGEST_LENGTH);
     }
 
-    void CBlock::setPrevBlock(CBlock* block)
+    void CBlock::setPrevBlock(CBlock *block)
     {
         mPrevBlock = block;
         setPrevHash(mPrevBlock->getHash());
@@ -216,14 +216,14 @@ namespace blockchain
         return mDataSize;
     }
 
-    uint8_t* CBlock::getData()
+    uint8_t *CBlock::getData()
     {
         return mData;
     }
 
-    void CBlock::setAllocatedData(uint8_t* data, uint32_t sz)
+    void CBlock::setAllocatedData(uint8_t *data, uint32_t sz)
     {
-        if(mData)
+        if (mData)
             delete[] mData;
         mData = data;
         mDataSize = sz;

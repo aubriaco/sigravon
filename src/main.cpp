@@ -35,7 +35,8 @@ bool tobool(std::string str)
     return false;
 }
 
-void printChain(CChain* chain) {
+void printChain(CChain *chain)
+{
     std::lock_guard<std::recursive_mutex> guard(chain->Mutex);
     CBlock *cur = chain->getCurrentBlock();
     do
@@ -43,7 +44,7 @@ void printChain(CChain* chain) {
         time_t ts = cur->getCreatedTS();
         string tstr(ctime(&ts));
         tstr.resize(tstr.size() - 1);
-        if(cur == chain->getCurrentBlock())
+        if (cur == chain->getCurrentBlock())
             cout << "CURRENT\t" << cur->getHashStr() << "\tTimeStamp " << tstr << "\tData Size " << cur->getDataSize() << "\n";
         else
             cout << "Block\t" << cur->getHashStr() << "\tTimeStamp " << tstr << "\tData Size " << cur->getDataSize() << "\n";
@@ -143,67 +144,66 @@ int main(int argc, char **argv)
     CBlock *current = chain.getCurrentBlock();
 
     {
-    std::lock_guard<std::recursive_mutex> guard(chain.Mutex);
-    if (isNewChain)
-    {
-        uint8_t *garbage = new uint8_t[32];
-        for (uint32_t n = 0; n < 32; n++)
-            garbage[n] = clock() % 255;
+        std::lock_guard<std::recursive_mutex> guard(chain.Mutex);
+        if (isNewChain)
+        {
+            uint8_t *garbage = new uint8_t[32];
+            for (uint32_t n = 0; n < 32; n++)
+                garbage[n] = clock() % 255;
 
-        cout << "Garbage generated.\n";
+            cout << "Garbage generated.\n";
 
-        chain.appendToCurrentBlock(garbage, 32);
-        delete[] garbage;
+            chain.appendToCurrentBlock(garbage, 32);
+            delete[] garbage;
 
-        cout << "Garbage appended to current block.\n";
+            cout << "Garbage appended to current block.\n";
 
-        chain.nextBlock();
+            chain.nextBlock();
 
-        cout << "Next block mined.\n";
+            cout << "Next block mined.\n";
 
-        cout << "Current Hash: " << chain.getCurrentBlock()->getPrevBlock()->getHashStr() << "\nNonce: " << chain.getCurrentBlock()->getNonce() << "\n";
+            cout << "Current Hash: " << chain.getCurrentBlock()->getPrevBlock()->getHashStr() << "\nNonce: " << chain.getCurrentBlock()->getNonce() << "\n";
 
-        garbage = new uint8_t[32];
-        for (uint32_t n = 0; n < 32; n++)
-            garbage[n] = clock() % 255;
+            garbage = new uint8_t[32];
+            for (uint32_t n = 0; n < 32; n++)
+                garbage[n] = clock() % 255;
 
-        cout << "Garbage generated.\n";
+            cout << "Garbage generated.\n";
 
-        chain.appendToCurrentBlock(garbage, 32);
-        delete[] garbage;
+            chain.appendToCurrentBlock(garbage, 32);
+            delete[] garbage;
 
-        cout << "Garbage appended to current block.\n";
+            cout << "Garbage appended to current block.\n";
 
-        chain.nextBlock();
+            chain.nextBlock();
 
-        cout << "Next block mined.\n";
+            cout << "Next block mined.\n";
 
-        cout << "Previous Hash: " << chain.getCurrentBlock()->getPrevBlock()->getHashStr() << "\nNonce: " << chain.getCurrentBlock()->getNonce() << "\n";
-    }
-    else
-    {
-        uint8_t* garbage = new uint8_t[32];
-        for(uint32_t n = 0; n < 32; n++)
-            garbage[n] = clock() % 255;
-        chain.appendToCurrentBlock(garbage, 32);
-        delete[] garbage;
+            cout << "Previous Hash: " << chain.getCurrentBlock()->getPrevBlock()->getHashStr() << "\nNonce: " << chain.getCurrentBlock()->getNonce() << "\n";
+        }
+        else
+        {
+            uint8_t *garbage = new uint8_t[32];
+            for (uint32_t n = 0; n < 32; n++)
+                garbage[n] = clock() % 255;
+            chain.appendToCurrentBlock(garbage, 32);
+            delete[] garbage;
 
-        cout << "Garbage appended to current block.\n";	
+            cout << "Garbage appended to current block.\n";
 
-        chain.nextBlock();
+            chain.nextBlock();
 
-        cout << "Next block mined.\n";
+            cout << "Next block mined.\n";
 
-        cout << "Previous Hash: " << chain.getCurrentBlock()->getPrevBlock()->getHashStr() << "\nNonce: " << chain.getCurrentBlock()->getNonce() << "\n";
-    }
-    cout << "Current block count: " << chain.getBlockCount() << "\n";
+            cout << "Previous Hash: " << chain.getCurrentBlock()->getPrevBlock()->getHashStr() << "\nNonce: " << chain.getCurrentBlock()->getNonce() << "\n";
+        }
+        cout << "Current block count: " << chain.getBlockCount() << "\n";
 
-    cout << "\n"
-         << "## BLOCK LIST (Descending)"
-         << "\n";
+        cout << "\n"
+             << "## BLOCK LIST (Descending)"
+             << "\n";
 
-    printChain(&chain);
-
+        printChain(&chain);
     }
 
     // Interrupt Signal
@@ -214,14 +214,19 @@ int main(int argc, char **argv)
     sigaction(SIGINT, &sigIntHandler, NULL);
     sigaction(SIGQUIT, &sigIntHandler, NULL);
 
-    CBlock* printedBlock = chain.getCurrentBlock();
+    CBlock *printedBlock = chain.getCurrentBlock();
 
-    while (chain.isRunning()) {
+    while (chain.isRunning())
+    {
 
         usleep(5000);
-        if (interrupted) { chain.stop(); break; }
+        if (interrupted)
+        {
+            chain.stop();
+            break;
+        }
         std::lock_guard<std::recursive_mutex> guard(chain.Mutex);
-        if(printedBlock != chain.getCurrentBlock())
+        if (printedBlock != chain.getCurrentBlock())
         {
             printChain(&chain);
             printedBlock = chain.getCurrentBlock();

@@ -1,11 +1,11 @@
 /*
  * Copyright 2023-2024 Alessandro Ubriaco. All Rights Reserved.
- * 
+ *
  * Licensed under the Apache License 2.0 (the "License").
  * You may not use this file except in the compliance with the License.
  * You may obtain a copy of the license in the file LICENSE.txt
  * in the source distribution.
-*/
+ */
 #ifndef __C_SERVER_INCLUDED__
 #define __C_SERVER_INCLUDED__
 #include "INet.h"
@@ -28,7 +28,7 @@ namespace blockchain
         class CServer : protected INet
         {
         private:
-            void* mChain;
+            void *mChain;
             std::vector<CNodeInfo> mNodeList;
             uint32_t mListenPort;
             std::atomic<int> mListenerSocket;
@@ -39,15 +39,16 @@ namespace blockchain
             pthread_t mWorkerThread;
 
             CLog mLog;
+
         protected:
             class CSocketPackage : public INet
             {
             public:
-                CServer* mServer;
+                CServer *mServer;
                 pthread_t mThread;
                 std::atomic<bool> mRunning;
 
-                CSocketPackage(CServer* server, int socket)
+                CSocketPackage(CServer *server, int socket)
                 {
                     mServer = server;
                     mSocket = socket;
@@ -58,28 +59,26 @@ namespace blockchain
                 ~CSocketPackage() {}
             };
 
-            std::vector<CSocketPackage*> mSocketPackages;
+            std::vector<CSocketPackage *> mSocketPackages;
 
             void startWorker();
-            static void* static_worker(void* param);
+            static void *static_worker(void *param);
             void worker();
 
             void startClient(int socket);
-            static void* static_client(void* param);
-            void client(CSocketPackage* pkg);
+            static void *static_client(void *param);
+            void client(CSocketPackage *pkg);
 
-            void addNodeToList(const std::string& hostname, uint32_t port);
+            void addNodeToList(const std::string &hostname, uint32_t port);
 
             // Process a Packet Received from another node
-            void processPacket(CSocketPackage* pkg, CPacket* packet, bool* pingConfirm);
+            void processPacket(CSocketPackage *pkg, CPacket *packet, bool *pingConfirm);
 
         public:
-            CServer(void* chain, uint32_t listenPort);
+            CServer(void *chain, uint32_t listenPort);
             ~CServer();
             void start();
             void stop();
-            
-            
         };
     }
 }

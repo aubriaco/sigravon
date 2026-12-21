@@ -1,11 +1,11 @@
 /*
  * Copyright 2023-2024 Alessandro Ubriaco. All Rights Reserved.
- * 
+ *
  * Licensed under the Apache License 2.0 (the "License").
  * You may not use this file except in the compliance with the License.
  * You may obtain a copy of the license in the file LICENSE.txt
  * in the source distribution.
-*/
+ */
 #include "CChain.h"
 #include "net/CPacket.h"
 #include "storage/storage.h"
@@ -15,7 +15,7 @@
 
 namespace blockchain
 {
-    CChain::CChain(const std::string& hostname, uint32_t hostPort, int difficulty, storage::E_STORAGE_TYPE storageType) : mLog("Chain")
+    CChain::CChain(const std::string &hostname, uint32_t hostPort, int difficulty, storage::E_STORAGE_TYPE storageType) : mLog("Chain")
     {
         mReady = false;
         CLog::open(false);
@@ -24,10 +24,10 @@ namespace blockchain
         mHostName = hostname;
         mDifficulty = difficulty;
         mNetPort = hostPort;
-        mStorage = storage::createStorage(storageType);  // initialize storage
+        mStorage = storage::createStorage(storageType); // initialize storage
         mServer = new net::CServer(this, mNetPort);
-        CBlock* block = new CBlock(0);
-        mChain.push_back(block);  // First block (genesis)
+        CBlock *block = new CBlock(0);
+        mChain.push_back(block); // First block (genesis)
         block->mine(mDifficulty);
         mCurrentBlock = block;
         load();
@@ -35,15 +35,17 @@ namespace blockchain
         mReady = true;
     }
 
-    CChain::CChain(const std::string& hostname, uint32_t hostPort, bool newChain, const std::string& connectToNode, int difficulty, storage::E_STORAGE_TYPE storageType, uint32_t connectPort) : CChain(hostname, hostPort, difficulty, storageType)
+    CChain::CChain(const std::string &hostname, uint32_t hostPort, bool newChain, const std::string &connectToNode, int difficulty, storage::E_STORAGE_TYPE storageType, uint32_t connectPort) : CChain(hostname, hostPort, difficulty, storageType)
     {
-        if(!newChain)
+        if (!newChain)
         {
-            if(connectToNode.empty())
+            if (connectToNode.empty())
                 throw std::runtime_error("When not creating a new chain, you must specify 'connectToNode'.");
-            net::CClient* client = connectNewClient(connectToNode, connectPort);
-            while(!client->isReady()) {
-                if (client->isStopped()) throw std::runtime_error("Initial synchronization failed.");
+            net::CClient *client = connectNewClient(connectToNode, connectPort);
+            while (!client->isReady())
+            {
+                if (client->isStopped())
+                    throw std::runtime_error("Initial synchronization failed.");
                 usleep(1000);
             }
             mReady = true;
@@ -54,11 +56,12 @@ namespace blockchain
     CChain::~CChain()
     {
         stop();
-        for (auto client : mClients) delete client;
+        for (auto client : mClients)
+            delete client;
         mClients.clear();
         delete mServer;
         mStorage->dispose();
-        for(std::vector<CBlock*>::iterator it = mChain.begin(); it != mChain.end(); ++it)
+        for (std::vector<CBlock *>::iterator it = mChain.begin(); it != mChain.end(); ++it)
         {
             delete (*it);
         }
@@ -68,7 +71,7 @@ namespace blockchain
         mLog.writeLine("Cleanup completed.");
     }
 
-    void CChain::appendToCurrentBlock(uint8_t* data, uint32_t size)
+    void CChain::appendToCurrentBlock(uint8_t *data, uint32_t size)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
         mCurrentBlock->appendData(data, size);
@@ -79,39 +82,39 @@ namespace blockchain
         std::lock_guard<std::recursive_mutex> guard(Mutex);
         mCurrentBlock->calculateHash();
         mCurrentBlock->mine(mDifficulty);
-        if(save)
+        if (save)
             mStorage->save(mCurrentBlock, mChain.size());
-        CBlock* block = new CBlock(mCurrentBlock);
+        CBlock *block = new CBlock(mCurrentBlock);
         mChain.push_back(block);
         block->mine(mDifficulty);
-        
-        if(distribute)
+
+        if (distribute)
             distributeBlock(mCurrentBlock);
         mCurrentBlock = block;
 
-        if(!isValid())
+        if (!isValid())
             throw std::runtime_error("Chain has been broken!");
     }
 
-    void CChain::distributeBlock(CBlock* block)
+    void CChain::distributeBlock(CBlock *block)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
-        for(std::vector<net::CClient*>::iterator it = mClients.begin(); it != mClients.end(); ++it)
+        for (std::vector<net::CClient *>::iterator it = mClients.begin(); it != mClients.end(); ++it)
         {
             (*it)->sendBlock(block);
         }
     }
 
-    CBlock* CChain::getCurrentBlock()
+    CBlock *CChain::getCurrentBlock()
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
         return mCurrentBlock;
     }
 
-    CBlock* CChain::getGenesisBlock()
+    CBlock *CChain::getGenesisBlock()
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
-        if(mChain.empty())
+        if (mChain.empty())
             return 0;
         return mChain[0];
     }
@@ -124,14 +127,15 @@ namespace blockchain
         if (!validateBlocks(mChain) || !mCurrentBlock->isValid() || !mCurrentBlock->isDifficulty(mDifficulty))
             throw std::runtime_error("Invalid stored chain.");
         // A persisted tip is finalized, including a one-block chain.
-        if (mCurrentBlock->getDataSize() || mChain.size() > 1) {
+        if (mCurrentBlock->getDataSize() || mChain.size() > 1)
+        {
             mCurrentBlock = new CBlock(mCurrentBlock);
             mCurrentBlock->mine(mDifficulty);
             mChain.push_back(mCurrentBlock);
         }
     }
 
-    std::vector<CBlock*>* CChain::getChainPtr()
+    std::vector<CBlock *> *CChain::getChainPtr()
     {
         return &mChain;
     }
@@ -152,7 +156,8 @@ namespace blockchain
     {
         mRunning = false;
         mServer->stop();
-        for (auto client : mClients) client->stop();
+        for (auto client : mClients)
+            client->stop();
         mStopped = true;
     }
 
@@ -171,17 +176,17 @@ namespace blockchain
         return mNetPort;
     }
 
-    net::CClient* CChain::connectNewClient(const std::string& hostname, uint32_t port, bool child)
+    net::CClient *CChain::connectNewClient(const std::string &hostname, uint32_t port, bool child)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
-        net::CClient* client = new net::CClient(this, hostname, port, child);
+        net::CClient *client = new net::CClient(this, hostname, port, child);
         mClients.push_back(client);
         mLog.writeLine("Connect Client: " + hostname + ":" + std::to_string(port));
         client->start();
         return client;
     }
 
-    std::vector<net::CClient*>* CChain::getClientsPtr()
+    std::vector<net::CClient *> *CChain::getClientsPtr()
     {
         return &mClients;
     }
@@ -191,21 +196,20 @@ namespace blockchain
         return mReady;
     }
 
-    void CChain::insertBlock(CBlock* block)
+    void CChain::insertBlock(CBlock *block)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
-        if(mChain.empty())
+        if (mChain.empty())
             mCurrentBlock = block;
         mChain.insert(mChain.begin(), block);
     }
 
-    void CChain::pushBlock(CBlock* block)
+    void CChain::pushBlock(CBlock *block)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
-        if(!mChain.empty())
+        if (!mChain.empty())
         {
             block->setPrevBlock(mCurrentBlock);
-
         }
         mChain.push_back(block);
         mCurrentBlock = block;
@@ -214,7 +218,7 @@ namespace blockchain
     void CChain::clear()
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
-        for(std::vector<CBlock*>::iterator it = mChain.begin(); it != mChain.end(); ++it)
+        for (std::vector<CBlock *>::iterator it = mChain.begin(); it != mChain.end(); ++it)
         {
             delete (*it);
         }
@@ -222,36 +226,44 @@ namespace blockchain
         mCurrentBlock = nullptr;
     }
 
-    bool CChain::hasHash(uint8_t* hash, uint32_t depth)
+    bool CChain::hasHash(uint8_t *hash, uint32_t depth)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
         uint32_t c = 0;
-        CBlock* cur = mCurrentBlock;
+        CBlock *cur = mCurrentBlock;
         do
         {
-            if(memcmp(cur->getHash(), hash, SHA256_DIGEST_LENGTH) == 0)
+            if (memcmp(cur->getHash(), hash, SHA256_DIGEST_LENGTH) == 0)
                 return true;
             c++;
         } while ((cur = cur->getPrevBlock()) && (depth == 0 || c <= depth));
         return false;
     }
-    bool CChain::validateBlocks(const std::vector<CBlock*>& blocks)
+    bool CChain::validateBlocks(const std::vector<CBlock *> &blocks)
     {
-        if (blocks.empty()) return false;
-        CBlock* previous = nullptr;
-        for (size_t i = 0; i < blocks.size(); ++i) {
+        if (blocks.empty())
+            return false;
+        CBlock *previous = nullptr;
+        for (size_t i = 0; i < blocks.size(); ++i)
+        {
             auto block = blocks[i];
-            if (block->getPrevBlock() != previous) return false;
-            if (previous) {
-                if (memcmp(block->getPrevHash(), previous->getHash(), SHA256_DIGEST_LENGTH)) return false;
-            } else if (block->hasPrevHash()) return false;
+            if (block->getPrevBlock() != previous)
+                return false;
+            if (previous)
+            {
+                if (memcmp(block->getPrevHash(), previous->getHash(), SHA256_DIGEST_LENGTH))
+                    return false;
+            }
+            else if (block->hasPrevHash())
+                return false;
             // The last block is the mutable working block; all finalized blocks must pass both checks.
-            if (i + 1 < blocks.size() && (!block->isValid() || !block->isDifficulty(mDifficulty))) return false;
+            if (i + 1 < blocks.size() && (!block->isValid() || !block->isDifficulty(mDifficulty)))
+                return false;
             previous = block;
         }
         return true;
     }
-    void CChain::replaceChain(std::vector<CBlock*>& blocks)
+    void CChain::replaceChain(std::vector<CBlock *> &blocks)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
         if (!validateBlocks(blocks) || !blocks.back()->isValid() || !blocks.back()->isDifficulty(mDifficulty))
@@ -260,23 +272,31 @@ namespace blockchain
         mChain.swap(blocks);
         mCurrentBlock = mChain.back();
         // Persist finalized blocks; the last transferred block is the working block.
-        for (size_t i = 0; i + 1 < mChain.size(); ++i) mStorage->save(mChain[i], i + 1);
+        for (size_t i = 0; i + 1 < mChain.size(); ++i)
+            mStorage->save(mChain[i], i + 1);
     }
-    bool CChain::acceptBlock(net::CPacket* packet)
+    bool CChain::acceptBlock(net::CPacket *packet)
     {
         std::lock_guard<std::recursive_mutex> guard(Mutex);
-        if (!mCurrentBlock || hasHash(packet->mHash, 0) || mCurrentBlock->getDataSize()) return false;
+        if (!mCurrentBlock || hasHash(packet->mHash, 0) || mCurrentBlock->getDataSize())
+            return false;
         auto previous = mCurrentBlock->getPrevBlock();
-        if (memcmp(packet->mPrevHash, mCurrentBlock->getPrevHash(), SHA256_DIGEST_LENGTH)) return false;
+        if (memcmp(packet->mPrevHash, mCurrentBlock->getPrevHash(), SHA256_DIGEST_LENGTH))
+            return false;
         std::unique_ptr<CBlock> block(new CBlock(previous, packet->mHash));
-        block->setCreatedTS(packet->mCreatedTS); block->setNonce(packet->mNonce);
+        block->setCreatedTS(packet->mCreatedTS);
+        block->setNonce(packet->mNonce);
         block->appendData(packet->mData, packet->mDataSize);
-        if (!block->isValid() || !block->isDifficulty(mDifficulty)) return false;
-        delete mCurrentBlock; mChain.pop_back();
-        mCurrentBlock = block.release(); mChain.push_back(mCurrentBlock);
+        if (!block->isValid() || !block->isDifficulty(mDifficulty))
+            return false;
+        delete mCurrentBlock;
+        mChain.pop_back();
+        mCurrentBlock = block.release();
+        mChain.push_back(mCurrentBlock);
         mStorage->save(mCurrentBlock, mChain.size());
         auto finalized = mCurrentBlock;
-        mCurrentBlock = new CBlock(finalized); mCurrentBlock->mine(mDifficulty);
+        mCurrentBlock = new CBlock(finalized);
+        mCurrentBlock->mine(mDifficulty);
         mChain.push_back(mCurrentBlock);
         distributeBlock(finalized);
         return true;

@@ -1,11 +1,11 @@
 /*
  * Copyright 2023-2024 Alessandro Ubriaco. All Rights Reserved.
- * 
+ *
  * Licensed under the Apache License 2.0 (the "License").
  * You may not use this file except in the compliance with the License.
  * You may obtain a copy of the license in the file LICENSE.txt
  * in the source distribution.
-*/
+ */
 #ifndef __C_PACKET_INCLUDED__
 #define __C_PACKET_INCLUDED__
 #include "EMessageType.h"
@@ -24,7 +24,7 @@ namespace blockchain
             uint32_t mVersion;
             EMessageType mMessageType;
             uint32_t mDataSize;
-            uint8_t* mData;
+            uint8_t *mData;
             bool mTrackDataAlloc;
             uint8_t mHash[SHA256_DIGEST_LENGTH];
             uint8_t mPrevHash[SHA256_DIGEST_LENGTH];
@@ -37,27 +37,34 @@ namespace blockchain
                 reset();
             }
 
-            CPacket(const CPacket& other) : CPacket() { *this = other; }
-            CPacket& operator=(const CPacket& other) {
-                if (this == &other) return *this;
-                uint8_t* copy = nullptr;
-                if (other.mDataSize) {
+            CPacket(const CPacket &other) : CPacket() { *this = other; }
+            CPacket &operator=(const CPacket &other)
+            {
+                if (this == &other)
+                    return *this;
+                uint8_t *copy = nullptr;
+                if (other.mDataSize)
+                {
                     copy = new uint8_t[other.mDataSize];
                     memcpy(copy, other.mData, other.mDataSize);
                 }
                 destroyData();
-                mVersion = other.mVersion; mMessageType = other.mMessageType;
-                mNonce = other.mNonce; mCreatedTS = other.mCreatedTS;
+                mVersion = other.mVersion;
+                mMessageType = other.mMessageType;
+                mNonce = other.mNonce;
+                mCreatedTS = other.mCreatedTS;
                 memcpy(mHash, other.mHash, sizeof(mHash));
                 memcpy(mPrevHash, other.mPrevHash, sizeof(mPrevHash));
-                mDataSize = other.mDataSize; mData = copy; mTrackDataAlloc = copy != nullptr;
+                mDataSize = other.mDataSize;
+                mData = copy;
+                mTrackDataAlloc = copy != nullptr;
                 return *this;
             }
             ~CPacket() { destroyData(); }
 
             void destroyData()
             {
-                if(mTrackDataAlloc && mData)
+                if (mTrackDataAlloc && mData)
                 {
                     delete[] mData;
                     mData = 0;
@@ -78,7 +85,7 @@ namespace blockchain
                 mData = 0;
             }
 
-            void setData(uint8_t* data, uint64_t dataSize, bool trackAlloc = false)
+            void setData(uint8_t *data, uint64_t dataSize, bool trackAlloc = false)
             {
                 mData = data;
                 mDataSize = dataSize;
